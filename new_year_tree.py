@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 TASHKENT = ZoneInfo("Asia/Tashkent")
 MAX_LEVEL = 15
-DEFAULT_SEASON_START = "2026-12-15"
+DEFAULT_SEASON_START = "2026-12-04"
 DEFAULT_SEASON_END = "2027-01-07"
 NAME_MAX_CHARS = 12
 FALLBACK_NAME = "Friend"

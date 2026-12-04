@@ -1,4 +1,4 @@
-# New Year tree (season Dec 15 – Jan 7)
+# New Year tree (season Dec 4 – Jan 7)
 
 ## What
 During the New Year season every friendship test is shown as the owner's **New Year tree**: each friend who
@@ -39,7 +39,7 @@ Seasonal, competitive and shareable version of the existing test, before New Yea
 2. Run `migrations/2026-12-04_new_year_tree_climbs.sql` in the Supabase SQL editor (check `tests.id` is `uuid`).
    Then confirm the bot can write: after one in-season test run, `select count(*) from new_year_tree_climbs;` > 0.
 3. `pip install -r requirements.txt` (adds `Pillow`, already used by certificates).
-4. Optional: `NEW_YEAR_START=YYYY-MM-DD`, `NEW_YEAR_END=YYYY-MM-DD` to move the season (defaults 2026-12-15 / 2027-01-07).
+4. Optional: `NEW_YEAR_START=YYYY-MM-DD`, `NEW_YEAR_END=YYYY-MM-DD` to move the season (defaults 2026-12-04 / 2027-01-07; start moved from Dec 15 to Dec 4 so the launch broadcast can go out now).
 
 ## How to test
 - Automated: `python3 -m pytest tests -q` (64 tests).

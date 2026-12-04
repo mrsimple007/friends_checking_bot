@@ -9,9 +9,9 @@ from new_year_tree import (
 def test_is_season_bounds(monkeypatch):
     monkeypatch.delenv("NEW_YEAR_START", raising=False)
     monkeypatch.delenv("NEW_YEAR_END", raising=False)
-    assert is_season(datetime(2026, 12, 15, 0, 1, tzinfo=TASHKENT))
+    assert is_season(datetime(2026, 12, 4, 0, 1, tzinfo=TASHKENT))
     assert is_season(datetime(2027, 1, 7, 23, 59, tzinfo=TASHKENT))
-    assert not is_season(datetime(2026, 12, 14, 23, 59, tzinfo=TASHKENT))
+    assert not is_season(datetime(2026, 12, 3, 23, 59, tzinfo=TASHKENT))
     assert not is_season(datetime(2027, 1, 8, 0, 0, tzinfo=TASHKENT))
 
 
@@ -26,8 +26,8 @@ def test_is_season_uses_tashkent_time(monkeypatch):
     monkeypatch.delenv("NEW_YEAR_START", raising=False)
     monkeypatch.delenv("NEW_YEAR_END", raising=False)
     from datetime import timezone
-    # 2026-12-14 19:30 UTC == 2026-12-15 00:30 Tashkent
-    assert is_season(datetime(2026, 12, 14, 19, 30, tzinfo=timezone.utc))
+    # 2026-12-03 19:30 UTC == 2026-12-04 00:30 Tashkent
+    assert is_season(datetime(2026, 12, 3, 19, 30, tzinfo=timezone.utc))
 
 
 def test_level_from_score():
