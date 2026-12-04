@@ -909,7 +909,7 @@ async def calculate_test_score(update: Update, context: ContextTypes.DEFAULT_TYP
             try:
                 await nyt.send_friend_tree(context.bot, supabase, update.effective_chat.id, test_id,
                                            str(user_id), lang, result_text)
-                if leveled_up and hasattr(nyt, "notify_passed"):
+                if leveled_up:
                     context.application.create_task(nyt.notify_passed(
                         context.bot, supabase, test_id, str(user_id), tree_progress[0], tree_progress[1]))
                 return

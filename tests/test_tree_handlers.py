@@ -282,3 +282,55 @@ def test_my_tests_shows_my_tree_button_in_season(main, monkeypatch):
         run(main.my_tests(upd, _ctx(bot)))
         markup = upd.edited[1]["reply_markup"]
         assert (any(b.callback_data == "nyt_my_tree" for b in buttons(markup))) is expected
+
+
+# ---------------------------------------------------------------- Task 8
+
+def _climb(uid, level, notice=None):
+    return {"test_id": TEST_ID, "user_id": str(uid), "best_level": level,
+            "best_reached_at": "2026-12-16T10:00:00+00:00", "attempts": 1,
+            "last_retake_on": None, "last_passed_notice_on": notice}
+
+
+def test_notify_passed_once_per_day(main, monkeypatch):
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    monkeypatch.setattr(nyt, "PASS_NOTICE_DELAY", 0)
+    seed(fake_db(), climbs=[_climb(8, 9), _climb(9, 10), _climb(FRIEND, 12)])
+    bot = FakeBot()
+    sent = run(nyt.notify_passed(bot, fake_db(), TEST_ID, str(FRIEND), 8, 12))
+    assert sent == 2 and sorted(p.chat_id for p in bot.photos) == [8, 9]
+    ali = [p for p in bot.photos if p.chat_id == 8][0]
+    assert "Bekzod" in ali.caption and "Sevinch" in ali.caption  # uz text for Ali
+    assert any(b.callback_data == f"nyt_open_{TEST_ID}" for b in buttons(ali.reply_markup))
+    again = run(nyt.notify_passed(bot, fake_db(), TEST_ID, str(FRIEND), 8, 12))
+    assert again == 0 and len(bot.photos) == 2
+
+
+def test_notify_passed_skips_blocked_user(main, monkeypatch):
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    monkeypatch.setattr(nyt, "PASS_NOTICE_DELAY", 0)
+    seed(fake_db(), climbs=[_climb(8, 9), _climb(9, 10), _climb(FRIEND, 12)])
+    bot = FakeBot(forbidden_for=[8])
+    sent = run(nyt.notify_passed(bot, fake_db(), TEST_ID, str(FRIEND), 8, 12))
+    assert sent == 1 and [p.chat_id for p in bot.photos] == [9]
+
+
+def test_notify_not_sent_to_climber_or_owner(main, monkeypatch):
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    monkeypatch.setattr(nyt, "PASS_NOTICE_DELAY", 0)
+    seed(fake_db(), climbs=[_climb(FRIEND, 12)],
+         results=[{"test_id": TEST_ID, "user_id": str(OWNER), "score": 60, "created_at": "2026-12-01T10:00:00+00:00"}])
+    bot = FakeBot()
+    assert run(nyt.notify_passed(bot, fake_db(), TEST_ID, str(FRIEND), 8, 12)) == 0
+    assert bot.photos == []
+
+
+def test_level_up_schedules_pass_notifications(main, monkeypatch):
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    seed(fake_db(), climbs=[_climb(8, 3)])
+    bot = FakeBot()
+    ctx = make_context(bot, correct=9)
+    run(main.calculate_test_score(make_update(), ctx, "en"))
+    assert len(ctx.tasks) == 1
+    for coro in ctx.tasks:
+        coro.close()

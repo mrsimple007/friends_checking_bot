@@ -305,3 +305,19 @@ def test_bottom_tags_stay_on_the_outer_side():
     for p in placements:
         if p.y > 960:
             assert (p.tag_x - p.x) * p.side > 0
+
+
+# ---------------------------------------------------------------- Task 8: passed set
+from new_year_tree import passed_climbers
+
+
+def test_passed_climbers_boundaries():
+    climbers = [_c("a", 7), _c("b", 8), _c("c", 9), _c("d", 11), _c("e", 12), _c("me", 12)]
+    got = sorted(c.user_id for c in passed_climbers(climbers, "me", 8, 12))
+    assert got == ["b", "c", "d"]
+
+
+def test_passed_climbers_first_attempt_and_no_rise():
+    climbers = [_c("a", 0), _c("b", 3), _c("me", 5)]
+    assert sorted(c.user_id for c in passed_climbers(climbers, "me", -1, 5)) == ["a", "b"]
+    assert passed_climbers(climbers, "me", 5, 5) == []

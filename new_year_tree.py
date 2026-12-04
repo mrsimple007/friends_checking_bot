@@ -647,3 +647,61 @@ async def send_tree_instead_of_already_taken(bot, chat_id: int, test_id: str, us
     except Exception as e:
         logger.error(f"NYT_REENTRY_FAILED: user {user_id} test {test_id}: {e}")
         return False
+
+
+# ---------------------------------------------------------------- "someone passed you"
+from telegram.error import BadRequest, Forbidden
+
+PASS_NOTICE_DELAY = 0.04  # seconds between messages: stays under Telegram's ~30 msg/s
+
+
+def passed_climbers(climbers: list, climber_id: str, old: int, new: int) -> list:
+    """Friends the climber just overtook: old <= their level < new."""
+    return [c for c in climbers if c.user_id != str(climber_id) and old <= c.level < new]
+
+
+def _user_lang_from(client, user_id: str) -> str:
+    res = client.table("friends_users").select("language").eq("telegram_id", str(user_id)).execute()
+    lang = (res.data[0].get("language") if res.data else None) or "en"
+    return lang if lang in ("uz", "ru", "en") else "en"
+
+
+async def notify_passed(bot, client, test_id: str, climber_id: str, old: int, new: int) -> int:
+    """Message every friend the climber passed (max once per person per tree per day). Returns count sent."""
+    sent = 0
+    try:
+        if new <= old or not is_season():
+            return 0
+        climbers = get_tree_climbers(client, test_id)
+        me = next((c for c in climbers if c.user_id == str(climber_id)), None)
+        if me is None:
+            return 0
+        owner_id = get_test_owner_id(client, test_id)
+        owner_name = get_user_display_name(client, owner_id) if owner_id else FALLBACK_NAME
+        for c in passed_climbers(climbers, climber_id, old, new):
+            try:
+                if not claim_pass_notice(client, test_id, c):
+                    continue
+                lang = _user_lang_from(client, c.user_id)
+                caption = t(lang, "passed_you", climber=html.escape(me.name), owner=html.escape(owner_name),
+                            a=new, b=c.level)
+                rows = []
+                if can_retake_today(client, test_id, c.user_id):
+                    rows.append([InlineKeyboardButton(t(lang, "btn_climb_again"),
+                                                      callback_data=f"nyt_retake_{test_id}")])
+                rows.append([InlineKeyboardButton(t(lang, "btn_open_tree"), callback_data=f"nyt_open_{test_id}")])
+                image = await _render(owner_name, climbers, lang, viewer_id=c.user_id)
+                await bot.send_photo(chat_id=int(c.user_id), photo=image, caption=fit_caption(caption),
+                                     reply_markup=InlineKeyboardMarkup(rows), parse_mode=ParseMode.HTML)
+                sent += 1
+            except (Forbidden, BadRequest) as e:
+                logger.info(f"NYT_PASS_NOTICE_SKIPPED: user {c.user_id} test {test_id}: {type(e).__name__}")
+            except Exception as e:
+                logger.error(f"NYT_PASS_NOTICE_FAILED: user {c.user_id} test {test_id}: {e}")
+            if PASS_NOTICE_DELAY:
+                await asyncio.sleep(PASS_NOTICE_DELAY)
+    except Exception as e:
+        logger.error(f"NYT_PASS_NOTICES_FAILED: test {test_id}: {e}")
+    if sent:
+        logger.info(f"NYT_PASS_NOTICES: test {test_id} climber {climber_id} sent {sent}")
+    return sent
