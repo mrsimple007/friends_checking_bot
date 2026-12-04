@@ -337,6 +337,14 @@ async def my_birthdays(update: Update, context: ContextTypes.DEFAULT_TYPE):
         logger.error(f"Error fetching birthdays: {e}")
         await query.edit_message_text(get_text(lang, 'error'), parse_mode=ParseMode.HTML)
 
+async def _edit_or_send(query, context, chat_id, text, **kwargs):
+    """Buttons on a photo (the New Year tree) can't be edited into text: send a new message instead."""
+    if getattr(getattr(query, 'message', None), 'photo', None):
+        await context.bot.send_message(chat_id=chat_id, text=text, **kwargs)
+    else:
+        await query.edit_message_text(text, **kwargs)
+
+
 async def create_test_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Start creating friendship test"""
     query = update.callback_query
@@ -392,7 +400,7 @@ async def create_test_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         keyboard.append([InlineKeyboardButton(get_text(lang, 'back'), callback_data='back_to_menu')])
 
         reply_markup = InlineKeyboardMarkup(keyboard)
-        await query.edit_message_text(limit_text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
+        await _edit_or_send(query, context, update.effective_chat.id, limit_text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
         return ConversationHandler.END
     
     # Initialize test creation
@@ -401,7 +409,7 @@ async def create_test_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     # Show intro message
     intro_text = get_text(lang, 'test_intro_creator')
-    await query.edit_message_text(intro_text, parse_mode=ParseMode.HTML)
+    await _edit_or_send(query, context, update.effective_chat.id, intro_text, parse_mode=ParseMode.HTML)
     
     # Wait a bit, then show first question
     await asyncio.sleep(1)

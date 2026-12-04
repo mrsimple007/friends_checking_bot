@@ -382,3 +382,31 @@ def test_recreate_in_season_without_climbers_needs_no_confirmation(main, monkeyp
     upd = make_update(user_id=OWNER, data="recreate_test")
     run(main.recreate_test(upd, make_context(FakeBot())))
     assert fake_db().tables["tests"] == []
+
+
+# ---------------------------------------------------------------- final review fixes
+
+def _photo_update(bot, user_id=FRIEND, data="create_test"):
+    """Callback from a button that sits on a photo: editing its text fails like Telegram does."""
+    from telegram.error import BadRequest
+    upd = make_update(user_id=user_id, data=data, bot=bot)
+
+    async def edit_fails(*a, **k):
+        raise BadRequest("There is no text in the message to edit")
+    upd.callback_query.edit_message_text = edit_fails
+    upd.callback_query.message = SimpleNamespace(photo=[object()], text=None, caption="tree",
+                                                 chat_id=user_id, reply_text=upd.message.reply_text)
+    return upd
+
+
+def test_create_my_tree_button_works_on_photo(main, monkeypatch):
+    _no_sleep(monkeypatch, main)
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    seed(fake_db())
+    bot = FakeBot()
+    upd = _photo_update(bot)
+    ctx = make_context(bot)
+    state = run(main.create_test_start(upd, ctx))
+    assert state == main.CREATING_TEST
+    assert ctx.user_data["current_question"] == 0
+    assert len(bot.messages) >= 2  # intro + first question sent as new messages
