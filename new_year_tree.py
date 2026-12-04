@@ -718,3 +718,15 @@ async def notify_passed(bot, client, test_id: str, climber_id: str, old: int, ne
     if sent:
         logger.info(f"NYT_PASS_NOTICES: test {test_id} climber {climber_id} sent {sent}")
     return sent
+
+
+async def alert_owner(bot, client, owner_id: int, test_id: str, climber_id: str, text: str, lang: str) -> None:
+    """Owner's 'new result' alert with their tree; plain text if the picture fails."""
+    try:
+        await send_owner_tree(bot, client, owner_id, test_id, climber_id, text, lang)
+    except Exception as e:
+        logger.error(f"NYT_OWNER_TREE_FAILED: owner {owner_id} test {test_id}: {e}")
+        try:
+            await bot.send_message(chat_id=owner_id, text=text, parse_mode=ParseMode.HTML)
+        except Exception as e2:
+            logger.error(f"NYT_OWNER_ALERT_FAILED: owner {owner_id} test {test_id}: {e2}")

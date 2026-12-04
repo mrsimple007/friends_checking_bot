@@ -73,6 +73,12 @@ def run(coro):
     return asyncio.run(coro)
 
 
+def run_tasks(ctx):
+    """Run what the handler scheduled with application.create_task, in order."""
+    while ctx.tasks:
+        run(ctx.tasks.pop(0))
+
+
 def btn_texts(markup):
     return [b.text for b in buttons(markup)]
 
@@ -84,7 +90,10 @@ def test_in_season_friend_gets_photo_with_buttons(main, monkeypatch):
     db = fake_db()
     seed(db)
     bot = FakeBot()
-    run(main.calculate_test_score(make_update(), make_context(bot, correct=9), "en"))
+    ctx = make_context(bot, correct=9)
+    run(main.calculate_test_score(make_update(), ctx, "en"))
+    assert [p.chat_id for p in bot.photos] == [FRIEND]  # friend's result first, owner later
+    run_tasks(ctx)
     friend = [p for p in bot.photos if p.chat_id == FRIEND]
     assert len(friend) == 1
     assert friend[0].photo[:3] == b"\xff\xd8\xff"  # JPEG
@@ -114,7 +123,9 @@ def test_result_falls_back_to_text(main, monkeypatch):
     monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
     seed(fake_db())
     bot = FakeBot(fail_photo=True)
-    run(main.calculate_test_score(make_update(), make_context(bot, correct=9), "en"))
+    ctx = make_context(bot, correct=9)
+    run(main.calculate_test_score(make_update(), ctx, "en"))
+    run_tasks(ctx)
     assert any(m.chat_id == FRIEND and "60%" in m.text for m in bot.messages)
     assert any(m.chat_id == OWNER for m in bot.messages)
 
@@ -331,7 +342,7 @@ def test_level_up_schedules_pass_notifications(main, monkeypatch):
     bot = FakeBot()
     ctx = make_context(bot, correct=9)
     run(main.calculate_test_score(make_update(), ctx, "en"))
-    assert len(ctx.tasks) == 1
+    assert len(ctx.tasks) == 2  # owner alert + pass notifications
     for coro in ctx.tasks:
         coro.close()
 

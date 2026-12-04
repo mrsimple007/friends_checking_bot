@@ -871,29 +871,22 @@ async def calculate_test_score(update: Update, context: ContextTypes.DEFAULT_TYP
         
         # Notify test owner about the result (in season: only when the climber went up, with the tree)
         leveled_up = bool(tree_progress and tree_progress[1] > tree_progress[0])
-        if not (in_season and tree_progress and not leveled_up):
-            try:
-                owner_lang = get_user_language(int(test_owner_id))
-                owner_notification = get_text(owner_lang, 'test_completed_notification').format(
-                    user_name=html.escape(update.effective_user.first_name or "Someone"),
-                    score=percentage
+        tree_handles_owner = in_season and tree_progress is not None  # sent after the friend's result
+        try:
+            owner_lang = get_user_language(int(test_owner_id))
+            owner_notification = get_text(owner_lang, 'test_completed_notification').format(
+                user_name=html.escape(update.effective_user.first_name or "Someone"),
+                score=percentage
+            )
+            if not tree_handles_owner:
+                await context.bot.send_message(
+                    chat_id=int(test_owner_id),
+                    text=owner_notification,
+                    parse_mode=ParseMode.HTML
                 )
-                sent = False
-                if leveled_up:
-                    try:
-                        await nyt.send_owner_tree(context.bot, supabase, int(test_owner_id), test_id,
-                                                  str(user_id), owner_notification, owner_lang)
-                        sent = True
-                    except Exception as e:
-                        logger.error(f"NYT_OWNER_TREE_FAILED: owner {test_owner_id} test {test_id}: {e}")
-                if not sent:
-                    await context.bot.send_message(
-                        chat_id=int(test_owner_id),
-                        text=owner_notification,
-                        parse_mode=ParseMode.HTML
-                    )
-            except Exception as e:
-                logger.error(f"Error notifying test owner: {e}")
+        except Exception as e:
+            owner_lang, owner_notification = 'en', None
+            logger.error(f"Error notifying test owner: {e}")
         
         # Get friendship level and message
         level_title, level_message = get_friendship_level_message(percentage, lang)
@@ -931,16 +924,24 @@ async def calculate_test_score(update: Update, context: ContextTypes.DEFAULT_TYP
         reply_markup = InlineKeyboardMarkup(keyboard)
 
         # In season: the result is the owner's tree picture; any failure falls back to the text below
-        if in_season and tree_progress is not None:
+        if tree_handles_owner:
+            friend_sent = False
             try:
                 await nyt.send_friend_tree(context.bot, supabase, update.effective_chat.id, test_id,
                                            str(user_id), lang, result_text)
-                if leveled_up:
-                    context.application.create_task(nyt.notify_passed(
-                        context.bot, supabase, test_id, str(user_id), tree_progress[0], tree_progress[1]))
-                return
+                friend_sent = True
             except Exception as e:
                 logger.error(f"NYT_FRIEND_TREE_FAILED: user {user_id} test {test_id}: {e}")
+            if leveled_up:
+                # Owner alert and "passed you" messages run in the background, after the friend's result
+                if owner_notification:
+                    context.application.create_task(nyt.alert_owner(
+                        context.bot, supabase, int(test_owner_id), test_id, str(user_id),
+                        owner_notification, owner_lang))
+                context.application.create_task(nyt.notify_passed(
+                    context.bot, supabase, test_id, str(user_id), tree_progress[0], tree_progress[1]))
+            if friend_sent:
+                return
 
         # Always send as new message
         await context.bot.send_message(
