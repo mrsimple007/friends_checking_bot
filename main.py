@@ -42,6 +42,9 @@ TAKING_TEST = 3
 
 # Load translations
 from translations import TRANSLATIONS, get_friendship_level_message
+import html
+import new_year_tree as nyt
+from tree_translations import t as tree_t
 
 question0_img=os.environ.get("question0","")
 question1_img=os.environ.get("question1","")
@@ -796,6 +799,25 @@ async def calculate_test_score(update: Update, context: ContextTypes.DEFAULT_TYP
         logger.info(f"Score: {correct}/{total} = {percentage}%")
         logger.info(f"TEST_COMPLETED: User {user_id} | Test {test_id} | Score: {percentage}% ({correct}/{total})")
         
+        # New Year tree (in season): enforce one retake per day, then record the climb.
+        # Must run BEFORE the test_results upsert (record_attempt reads the previous score).
+        tree_progress = None  # (old_best, new_best) when the tree recorded this attempt
+        in_season = nyt.is_season()
+        if in_season:
+            try:
+                is_retake = nyt.has_climbed(supabase, test_id, str(user_id))
+                if is_retake and not nyt.can_retake_today(supabase, test_id, str(user_id)):
+                    await context.bot.send_message(
+                        chat_id=update.effective_chat.id,
+                        text=tree_t(lang, 'retake_used'),
+                    )
+                    return
+                tree_progress = nyt.record_attempt(
+                    supabase, test_id, str(user_id), nyt.level_from_correct(correct), is_retake=is_retake
+                )
+            except Exception as e:
+                logger.error(f"NYT_RECORD_FAILED: user {user_id} test {test_id}: {e}")
+
         # FIXED: Save result with upsert to prevent duplicate key error
         result_data = {
             'test_id': test_id,
@@ -821,20 +843,31 @@ async def calculate_test_score(update: Update, context: ContextTypes.DEFAULT_TYP
         except Exception as e:
             logger.error(f"Error updating streak after test: {e}")
         
-        # Notify test owner about the result
-        try:
-            owner_lang = get_user_language(int(test_owner_id))
-            owner_notification = get_text(owner_lang, 'test_completed_notification').format(
-                user_name=update.effective_user.first_name or "Someone",
-                score=percentage
-            )
-            await context.bot.send_message(
-                chat_id=int(test_owner_id),
-                text=owner_notification,
-                parse_mode=ParseMode.HTML
-            )
-        except Exception as e:
-            logger.error(f"Error notifying test owner: {e}")
+        # Notify test owner about the result (in season: only when the climber went up, with the tree)
+        leveled_up = bool(tree_progress and tree_progress[1] > tree_progress[0])
+        if not (in_season and tree_progress and not leveled_up):
+            try:
+                owner_lang = get_user_language(int(test_owner_id))
+                owner_notification = get_text(owner_lang, 'test_completed_notification').format(
+                    user_name=html.escape(update.effective_user.first_name or "Someone"),
+                    score=percentage
+                )
+                sent = False
+                if leveled_up:
+                    try:
+                        await nyt.send_owner_tree(context.bot, supabase, int(test_owner_id), test_id,
+                                                  str(user_id), owner_notification, owner_lang)
+                        sent = True
+                    except Exception as e:
+                        logger.error(f"NYT_OWNER_TREE_FAILED: owner {test_owner_id} test {test_id}: {e}")
+                if not sent:
+                    await context.bot.send_message(
+                        chat_id=int(test_owner_id),
+                        text=owner_notification,
+                        parse_mode=ParseMode.HTML
+                    )
+            except Exception as e:
+                logger.error(f"Error notifying test owner: {e}")
         
         # Get friendship level and message
         level_title, level_message = get_friendship_level_message(percentage, lang)
@@ -870,7 +903,19 @@ async def calculate_test_score(update: Update, context: ContextTypes.DEFAULT_TYP
             ],
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
-        
+
+        # In season: the result is the owner's tree picture; any failure falls back to the text below
+        if in_season and tree_progress is not None:
+            try:
+                await nyt.send_friend_tree(context.bot, supabase, update.effective_chat.id, test_id,
+                                           str(user_id), lang, result_text)
+                if leveled_up and hasattr(nyt, "notify_passed"):
+                    context.application.create_task(nyt.notify_passed(
+                        context.bot, supabase, test_id, str(user_id), tree_progress[0], tree_progress[1]))
+                return
+            except Exception as e:
+                logger.error(f"NYT_FRIEND_TREE_FAILED: user {user_id} test {test_id}: {e}")
+
         # Always send as new message
         await context.bot.send_message(
             chat_id=update.effective_chat.id,

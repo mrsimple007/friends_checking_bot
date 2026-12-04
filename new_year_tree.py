@@ -474,3 +474,79 @@ def render_tree(owner_name: str, climbers: list, lang: str, viewer_id: Optional[
     out.seek(0)
     out.name = "new_year_tree.jpg"
     return out
+
+
+# ---------------------------------------------------------------- Telegram helpers
+import asyncio
+import html
+import urllib.parse
+
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.constants import ParseMode
+
+CAPTION_LIMIT = 1024
+
+
+def fit_caption(text: str, limit: int = CAPTION_LIMIT) -> str:
+    """Telegram photo captions are capped at 1024 chars; keep the start (score line)."""
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def has_climbed(client, test_id: str, user_id: str) -> bool:
+    """True if this friend already has a result on this tree (so another attempt is a retake)."""
+    return bool(_climb_row(client, test_id, user_id) or _legacy_result(client, test_id, user_id))
+
+
+def get_user_display_name(client, user_id: str) -> str:
+    res = (client.table("friends_users").select("first_name, username")
+           .eq("telegram_id", str(user_id)).execute())
+    row = res.data[0] if res.data else {}
+    return display_name(row.get("first_name"), row.get("username"))
+
+
+def test_link(bot_username: str, test_id: str) -> str:
+    return f"https://t.me/{bot_username}?start=s_{test_id}"
+
+
+def friend_keyboard(lang: str, test_id: str, can_retake: bool, bot_username: str,
+                    owner_name: str) -> InlineKeyboardMarkup:
+    share_text = t(lang, "share_tree_text", name=owner_name)
+    share_url = ("https://t.me/share/url?url=" + urllib.parse.quote(test_link(bot_username, test_id), safe="")
+                 + "&text=" + urllib.parse.quote(share_text, safe=""))
+    rows = []
+    if can_retake:
+        rows.append([InlineKeyboardButton(t(lang, "btn_climb_again"), callback_data=f"nyt_retake_{test_id}")])
+    rows.append([InlineKeyboardButton(t(lang, "btn_create_tree"), callback_data="create_test")])
+    rows.append([InlineKeyboardButton(t(lang, "btn_share_tree"), url=share_url)])
+    return InlineKeyboardMarkup(rows)
+
+
+async def _render(owner_name, climbers, lang, viewer_id=None, highlight_id=None):
+    return await asyncio.to_thread(render_tree, owner_name, climbers, lang, viewer_id, highlight_id)
+
+
+async def send_friend_tree(bot, client, chat_id: int, test_id: str, viewer_id: str, lang: str,
+                           caption: str) -> None:
+    """Send the owner's tree to a friend (their ornament highlighted) with Climb again / Create / Share."""
+    owner_id = get_test_owner_id(client, test_id)
+    owner_name = get_user_display_name(client, owner_id) if owner_id else FALLBACK_NAME
+    climbers = get_tree_climbers(client, test_id)
+    can = can_retake_today(client, test_id, str(viewer_id))
+    title = t(lang, "tree_caption_title", name=html.escape(owner_name))
+    text = f"{title}\n\n{caption}" if caption else title
+    if not can:
+        text += f"\n\n{t(lang, 'next_climb_tomorrow')}"
+    image = await _render(owner_name, climbers, lang, viewer_id=str(viewer_id))
+    await bot.send_photo(chat_id=chat_id, photo=image, caption=fit_caption(text),
+                         reply_markup=friend_keyboard(lang, test_id, can, bot.username, owner_name),
+                         parse_mode=ParseMode.HTML)
+
+
+async def send_owner_tree(bot, client, owner_id: int, test_id: str, highlight_id: Optional[str],
+                          caption: str, lang: str) -> None:
+    """Send the owner their own tree (newest climber highlighted)."""
+    owner_name = get_user_display_name(client, str(owner_id))
+    climbers = get_tree_climbers(client, test_id)
+    image = await _render(owner_name, climbers, lang, highlight_id=highlight_id)
+    await bot.send_photo(chat_id=owner_id, photo=image, caption=fit_caption(caption),
+                         parse_mode=ParseMode.HTML)
