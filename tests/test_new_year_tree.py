@@ -321,3 +321,18 @@ def test_passed_climbers_first_attempt_and_no_rise():
     climbers = [_c("a", 0), _c("b", 3), _c("me", 5)]
     assert sorted(c.user_id for c in passed_climbers(climbers, "me", -1, 5)) == ["a", "b"]
     assert passed_climbers(climbers, "me", 5, 5) == []
+
+
+# ---------------------------------------------------------------- Task 9: broadcast text
+import re as _re
+
+import new_year_broadcast
+
+
+def test_new_year_message_all_languages_markdown_safe():
+    for lang in ("uz", "ru", "en", "xx"):
+        msg = new_year_broadcast.generate_new_year_message("Ali_K.", lang)
+        assert "Ali\\_K\\." in msg and "/start" in msg
+        # every MarkdownV2 special char outside bold markers must be escaped
+        bare = msg.replace("\\\\", "")
+        assert not _re.search(r"(?<!\\)[_\[\]()~`>#+\-=|{}.!]", bare), (lang, msg)

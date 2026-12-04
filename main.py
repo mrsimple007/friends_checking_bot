@@ -411,7 +411,7 @@ async def create_test_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     return CREATING_TEST
 
-async def recreate_test(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def recreate_test(update: Update, context: ContextTypes.DEFAULT_TYPE, confirmed: bool = False):
     """Delete old test and start creating new one"""
     query = update.callback_query
     await query.answer()
@@ -420,6 +420,19 @@ async def recreate_test(update: Update, context: ContextTypes.DEFAULT_TYPE):
     lang = get_user_language(user_id)
     
     try:
+        # In season, remaking the test takes down the owner's New Year tree: confirm first
+        if not confirmed and nyt.is_season():
+            own = supabase.table('tests').select('id').eq('user_id', str(user_id)).execute()
+            climbers = nyt.get_tree_climbers(supabase, own.data[0]['id']) if own.data else []
+            if climbers:
+                keyboard = InlineKeyboardMarkup([
+                    [InlineKeyboardButton(tree_t(lang, 'btn_yes'), callback_data='nyt_recreate_yes')],
+                    [InlineKeyboardButton(tree_t(lang, 'btn_cancel'), callback_data='my_tests')],
+                ])
+                await query.edit_message_text(tree_t(lang, 'recreate_warning', n=len(climbers)),
+                                              reply_markup=keyboard)
+                return
+
         # Delete old test and its results
         old_test = supabase.table('tests').select('id').eq('user_id', str(user_id)).execute()
         if old_test.data:
@@ -453,6 +466,11 @@ async def recreate_test(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception as e:
         logger.error(f"Error recreating test: {e}")
         await query.edit_message_text(get_text(lang, 'error'), parse_mode=ParseMode.HTML)
+
+
+async def recreate_test_confirmed(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Owner confirmed taking down their New Year tree."""
+    await recreate_test(update, context, confirmed=True)
 
 
 async def show_test_question(update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str):
@@ -1328,6 +1346,7 @@ def main():
     application.add_handler(CallbackQueryHandler(share_main, pattern='^share_bot$'))
     application.add_handler(CallbackQueryHandler(subscribe_callback, pattern='^subscribe_'))
     application.add_handler(CallbackQueryHandler(recreate_test, pattern='^recreate_test$'))
+    application.add_handler(CallbackQueryHandler(recreate_test_confirmed, pattern='^nyt_recreate_yes$'))
     # Streaks menu and actions
     application.add_handler(CallbackQueryHandler(show_streaks_menu, pattern='^streaks_menu$'))
     application.add_handler(CallbackQueryHandler(show_leaderboard, pattern='^streak_leaderboard$'))

@@ -334,3 +334,51 @@ def test_level_up_schedules_pass_notifications(main, monkeypatch):
     assert len(ctx.tasks) == 1
     for coro in ctx.tasks:
         coro.close()
+
+
+# ---------------------------------------------------------------- Task 9
+
+def _no_sleep(monkeypatch, main):
+    async def no_sleep(*a, **k):
+        return None
+    monkeypatch.setattr(main.asyncio, "sleep", no_sleep)
+
+
+def test_recreate_in_season_asks_confirmation(main, monkeypatch):
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    _no_sleep(monkeypatch, main)
+    seed(fake_db(), climbs=[_climb(8, 9), _climb(9, 3)])
+    upd = make_update(user_id=OWNER, data="recreate_test")
+    run(main.recreate_test(upd, make_context(FakeBot())))
+    assert fake_db().tables["tests"], "test must not be deleted before confirmation"
+    text, kw = upd.edited[0][0], upd.edited[1]
+    assert "2 ornaments" in text
+    assert [b.callback_data for b in buttons(kw["reply_markup"])] == ["nyt_recreate_yes", "my_tests"]
+
+
+def test_recreate_confirmed_deletes(main, monkeypatch):
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    _no_sleep(monkeypatch, main)
+    seed(fake_db(), climbs=[_climb(8, 9)],
+         results=[{"test_id": TEST_ID, "user_id": "8", "score": 60, "created_at": "2026-12-01T10:00:00+00:00"}])
+    upd = make_update(user_id=OWNER, data="nyt_recreate_yes")
+    run(main.recreate_test_confirmed(upd, make_context(FakeBot())))
+    assert fake_db().tables["tests"] == [] and fake_db().tables["test_results"] == []
+
+
+def test_recreate_out_of_season_unchanged(main, monkeypatch):
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: False)
+    _no_sleep(monkeypatch, main)
+    seed(fake_db(), climbs=[_climb(8, 9)])
+    upd = make_update(user_id=OWNER, data="recreate_test")
+    run(main.recreate_test(upd, make_context(FakeBot())))
+    assert fake_db().tables["tests"] == []
+
+
+def test_recreate_in_season_without_climbers_needs_no_confirmation(main, monkeypatch):
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    _no_sleep(monkeypatch, main)
+    seed(fake_db())
+    upd = make_update(user_id=OWNER, data="recreate_test")
+    run(main.recreate_test(upd, make_context(FakeBot())))
+    assert fake_db().tables["tests"] == []
