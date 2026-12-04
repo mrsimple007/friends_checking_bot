@@ -550,3 +550,100 @@ async def send_owner_tree(bot, client, owner_id: int, test_id: str, highlight_id
     image = await _render(owner_name, climbers, lang, highlight_id=highlight_id)
     await bot.send_photo(chat_id=owner_id, photo=image, caption=fit_caption(caption),
                          parse_mode=ParseMode.HTML)
+
+
+# ---------------------------------------------------------------- callback handlers
+import uuid as _uuid
+from types import SimpleNamespace
+
+
+def _client():
+    from config import supabase  # lazy: keeps this module importable without credentials
+    return supabase
+
+
+def _lang(user_id) -> str:
+    from start_handler import get_user_language
+    return get_user_language(int(user_id))
+
+
+def _valid_test_id(raw: str) -> Optional[str]:
+    try:
+        return str(_uuid.UUID(raw))
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+def _may_view(client, test_id: str, user_id: str) -> bool:
+    """Object-level check: only the owner or a friend who climbed this tree may open it."""
+    return get_test_owner_id(client, test_id) == str(user_id) or has_climbed(client, test_id, user_id)
+
+
+async def handle_tree_retake(update, context):
+    """'Climb again' (nyt_retake_<test_id>): one retake per friend per tree per Tashkent day."""
+    query = update.callback_query
+    user_id = str(update.effective_user.id)
+    lang = _lang(user_id)
+    client = _client()
+    test_id = _valid_test_id(query.data[len("nyt_retake_"):])
+    if not test_id or not is_season() or not has_climbed(client, test_id, user_id):
+        await query.answer(t(lang, "retake_not_allowed"), show_alert=True)
+        return
+    if not can_retake_today(client, test_id, user_id):
+        await query.answer(t(lang, "retake_used"), show_alert=True)
+        return
+    await query.answer()
+    context.user_data["taking_test_id"] = test_id
+    context.user_data["taking_test_answers"] = {}
+    context.user_data["taking_test_question"] = 0
+    context.user_data["is_retake"] = True
+    logger.info(f"NYT_RETAKE_START: user {user_id} test {test_id}")
+    from main import show_taking_test_question
+    # The button sits on a photo, which cannot be edited into text: send the quiz as new messages.
+    fresh = SimpleNamespace(callback_query=None, effective_chat=update.effective_chat,
+                            effective_user=update.effective_user, message=None)
+    await show_taking_test_question(fresh, context, lang)
+
+
+async def handle_open_tree(update, context):
+    """'Open tree' (nyt_open_<test_id>) from a 'passed you' message."""
+    query = update.callback_query
+    user_id = str(update.effective_user.id)
+    lang = _lang(user_id)
+    client = _client()
+    test_id = _valid_test_id(query.data[len("nyt_open_"):])
+    if not test_id or not is_season() or not _may_view(client, test_id, user_id):
+        await query.answer(t(lang, "retake_not_allowed"), show_alert=True)
+        return
+    await query.answer()
+    await send_friend_tree(context.bot, client, update.effective_chat.id, test_id, user_id, lang, "")
+
+
+async def handle_my_tree(update, context):
+    """'My tree' (nyt_my_tree): the caller's own tree, never someone else's."""
+    query = update.callback_query
+    user_id = str(update.effective_user.id)
+    lang = _lang(user_id)
+    client = _client()
+    res = (client.table("tests").select("id").eq("user_id", user_id)
+           .order("created_at", desc=True).limit(1).execute())
+    if not res.data or not is_season():
+        await query.answer(t(lang, "retake_not_allowed"), show_alert=True)
+        return
+    await query.answer()
+    test_id = str(res.data[0]["id"])
+    owner_name = get_user_display_name(client, user_id)
+    caption = t(lang, "tree_caption_title", name=html.escape(owner_name))
+    await send_owner_tree(context.bot, client, int(user_id), test_id, None, caption, lang)
+
+
+async def send_tree_instead_of_already_taken(bot, chat_id: int, test_id: str, user_id: str, lang: str) -> bool:
+    """In season, a friend reopening the test link sees the tree. Returns False to fall back to old text."""
+    if not is_season():
+        return False
+    try:
+        await send_friend_tree(bot, _client(), chat_id, test_id, str(user_id), lang, "")
+        return True
+    except Exception as e:
+        logger.error(f"NYT_REENTRY_FAILED: user {user_id} test {test_id}: {e}")
+        return False

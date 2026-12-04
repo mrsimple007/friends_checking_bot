@@ -1041,6 +1041,8 @@ async def my_tests(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 callback_data='back_to_menu'
             )]
         ]
+        if nyt.is_season():
+            keyboard.insert(0, [InlineKeyboardButton(tree_t(lang, 'btn_my_tree'), callback_data='nyt_my_tree')])
         reply_markup = InlineKeyboardMarkup(keyboard)
         
         if query:
@@ -1317,6 +1319,9 @@ def main():
     application.add_handler(CallbackQueryHandler(show_language_selection, pattern='^change_language$'))
     application.add_handler(CallbackQueryHandler(generate_wish_handler, pattern='^wish_'))
     application.add_handler(CallbackQueryHandler(taking_test_answer, pattern='^taking_answer_'))
+    application.add_handler(CallbackQueryHandler(nyt.handle_tree_retake, pattern='^nyt_retake_'))
+    application.add_handler(CallbackQueryHandler(nyt.handle_open_tree, pattern='^nyt_open_'))
+    application.add_handler(CallbackQueryHandler(nyt.handle_my_tree, pattern='^nyt_my_tree$'))
     application.add_handler(CallbackQueryHandler(approve_premium_payment, pattern='^approve_premium_'))
     application.add_handler(CallbackQueryHandler(decline_premium_payment, pattern='^decline_premium_'))
     # NEW: Share and Premium handlers

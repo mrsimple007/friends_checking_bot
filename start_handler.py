@@ -174,6 +174,10 @@ async def language_selected(update: Update, context: ContextTypes.DEFAULT_TYPE):
             existing_result = supabase.table('test_results').select('score').eq('test_id', test_id).eq('user_id', str(user.id)).execute()
             
             if existing_result.data:
+                import new_year_tree as nyt
+                if await nyt.send_tree_instead_of_already_taken(context.bot, update.effective_chat.id,
+                                                                 test_id, user.id, lang):
+                    return
                 score = existing_result.data[0]['score']
                 logger.info(f"TEST_ALREADY_TAKEN: User {user.id} already took test {test_id} | Score: {score}%")
 
@@ -623,7 +627,11 @@ async def start_taking_test(update: Update, context: ContextTypes.DEFAULT_TYPE, 
         existing_result = supabase.table('test_results').select('score').eq('test_id', test_id).eq('user_id', str(user_id)).execute()
         
         if existing_result.data:
-            # User already took the test
+            # User already took the test (in season: show the tree instead)
+            import new_year_tree as nyt
+            if await nyt.send_tree_instead_of_already_taken(context.bot, update.effective_chat.id,
+                                                             test_id, user_id, lang):
+                return
             score = existing_result.data[0]['score']
             logger.info(f"TEST_ALREADY_TAKEN: User {user_id} already took test {test_id} | Score: {score}%")
 

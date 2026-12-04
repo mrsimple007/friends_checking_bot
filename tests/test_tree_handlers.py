@@ -20,7 +20,8 @@ def main():
 
 def seed(db, climbs=(), results=()):
     db.tables.update({
-        "tests": [{"id": TEST_ID, "user_id": str(OWNER), "answers": {str(q): 0 for q in range(15)}}],
+        "tests": [{"id": TEST_ID, "user_id": str(OWNER), "created_at": "2026-12-01T10:00:00+00:00",
+                   "answers": {str(q): 0 for q in range(15)}}],
         "friends_users": [
             {"telegram_id": str(OWNER), "first_name": "Sevinch", "username": "sev", "language": "en"},
             {"telegram_id": str(FRIEND), "first_name": "Bekzod", "username": "bek", "language": "en"},
@@ -32,7 +33,11 @@ def seed(db, climbs=(), results=()):
     })
 
 
-def make_update(user_id=FRIEND, first_name="Bekzod", data=None):
+def make_update(user_id=FRIEND, first_name="Bekzod", data=None, bot=None):
+    async def reply_text(text, reply_markup=None, **k):
+        if bot is not None:
+            bot.messages.append(SimpleNamespace(chat_id=user_id, text=text, reply_markup=reply_markup))
+
     async def answer(*a, **k):
         update.answered = (a, k)
 
@@ -44,7 +49,7 @@ def make_update(user_id=FRIEND, first_name="Bekzod", data=None):
         effective_chat=SimpleNamespace(id=user_id),
         callback_query=SimpleNamespace(data=data, answer=answer, edit_message_text=edit_message_text,
                                        from_user=SimpleNamespace(id=user_id)),
-        message=None,
+        message=SimpleNamespace(reply_text=reply_text),
         answered=None, edited=None,
     )
     return update
@@ -159,3 +164,121 @@ def test_caption_truncated_to_1024():
     long = "📊 Score: 60%\n" + "x" * 3000
     out = nyt.fit_caption(long)
     assert len(out) <= 1024 and out.startswith("📊 Score: 60%") and out.endswith("…")
+
+
+# ---------------------------------------------------------------- Task 7
+
+def _ctx(bot):
+    return make_context(bot)
+
+
+def test_retake_rejects_non_uuid(main, monkeypatch):
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    seed(fake_db())
+    bot = FakeBot()
+    upd = make_update(data="nyt_retake_' OR 1=1 --")
+    run(nyt.handle_tree_retake(upd, _ctx(bot)))
+    assert upd.answered[1].get("show_alert") and "isn't available" in upd.answered[0][0]
+    assert bot.messages == [] and bot.photos == []
+
+
+def test_retake_rejects_user_without_result(main, monkeypatch):
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    seed(fake_db())
+    bot = FakeBot()
+    upd = make_update(data=f"nyt_retake_{TEST_ID}")
+    run(nyt.handle_tree_retake(upd, _ctx(bot)))
+    assert "isn't available" in upd.answered[0][0]
+    assert bot.messages == []
+
+
+def test_retake_rejects_second_today(main, monkeypatch):
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    seed(fake_db(), climbs=[{"test_id": TEST_ID, "user_id": str(FRIEND), "best_level": 4,
+                             "best_reached_at": "2026-12-16T10:00:00+00:00", "attempts": 2,
+                             "last_retake_on": TODAY, "last_passed_notice_on": None}])
+    bot = FakeBot()
+    upd = make_update(data=f"nyt_retake_{TEST_ID}")
+    run(nyt.handle_tree_retake(upd, _ctx(bot)))
+    assert "come back tomorrow" in upd.answered[0][0]
+    assert bot.messages == []
+
+
+def test_retake_starts_quiz(main, monkeypatch):
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    seed(fake_db(), results=[{"test_id": TEST_ID, "user_id": str(FRIEND), "score": 40,
+                              "created_at": "2026-12-16T10:00:00+00:00"}])
+    bot = FakeBot()
+    ctx = _ctx(bot)
+    ctx.user_data.update({"taking_test_id": None, "taking_test_answers": {1: 1}, "taking_test_question": 9})
+    upd = make_update(data=f"nyt_retake_{TEST_ID}")
+    run(nyt.handle_tree_retake(upd, ctx))
+    assert ctx.user_data["taking_test_id"] == TEST_ID
+    assert ctx.user_data["taking_test_answers"] == {} and ctx.user_data["taking_test_question"] == 0
+    assert len(bot.messages) + len(bot.photos) == 1  # first question sent as a new message
+    assert upd.edited is None  # never edits the tree photo
+
+
+def test_retake_out_of_season_rejected(main, monkeypatch):
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: False)
+    seed(fake_db(), results=[{"test_id": TEST_ID, "user_id": str(FRIEND), "score": 40,
+                              "created_at": "2026-12-16T10:00:00+00:00"}])
+    bot = FakeBot()
+    upd = make_update(data=f"nyt_retake_{TEST_ID}")
+    run(nyt.handle_tree_retake(upd, _ctx(bot)))
+    assert "isn't available" in upd.answered[0][0] and bot.messages == []
+
+
+def test_reentry_in_season_sends_tree(main, monkeypatch):
+    import start_handler
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    seed(fake_db(), results=[{"test_id": TEST_ID, "user_id": str(FRIEND), "score": 40,
+                              "created_at": "2026-12-16T10:00:00+00:00"}])
+    bot = FakeBot()
+
+    async def no_sleep(*a, **k):
+        return None
+    monkeypatch.setattr(start_handler.asyncio, "sleep", no_sleep)
+    bot.send_chat_action = no_sleep
+    run(start_handler.start_taking_test(make_update(bot=bot), _ctx(bot), TEST_ID))
+    assert len(bot.photos) == 1 and bot.photos[0].chat_id == FRIEND
+    assert not any("already taken" in m.text for m in bot.messages)
+
+
+def test_reentry_out_of_season_unchanged(main, monkeypatch):
+    import start_handler
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: False)
+    seed(fake_db(), results=[{"test_id": TEST_ID, "user_id": str(FRIEND), "score": 40,
+                              "created_at": "2026-12-16T10:00:00+00:00"}])
+    bot = FakeBot()
+
+    async def no_sleep(*a, **k):
+        return None
+    monkeypatch.setattr(start_handler.asyncio, "sleep", no_sleep)
+    bot.send_chat_action = no_sleep
+    run(start_handler.start_taking_test(make_update(bot=bot), _ctx(bot), TEST_ID))
+    assert bot.photos == [] and any("already taken" in m.text for m in bot.messages)
+
+
+def test_my_tree_only_own_test(main, monkeypatch):
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    seed(fake_db(), results=[{"test_id": TEST_ID, "user_id": str(FRIEND), "score": 40,
+                              "created_at": "2026-12-16T10:00:00+00:00"}])
+    bot = FakeBot()
+    stranger = make_update(user_id=FRIEND, data="nyt_my_tree")  # FRIEND owns no test
+    run(nyt.handle_my_tree(stranger, _ctx(bot)))
+    assert bot.photos == []
+    owner = make_update(user_id=OWNER, first_name="Sevinch", data="nyt_my_tree")
+    run(nyt.handle_my_tree(owner, _ctx(bot)))
+    assert len(bot.photos) == 1 and bot.photos[0].chat_id == OWNER
+
+
+def test_my_tests_shows_my_tree_button_in_season(main, monkeypatch):
+    seed(fake_db())
+    for season, expected in ((True, True), (False, False)):
+        monkeypatch.setattr(nyt, "is_season", lambda now=None, s=season: s)
+        bot = FakeBot()
+        upd = make_update(user_id=OWNER, data="my_tests")
+        run(main.my_tests(upd, _ctx(bot)))
+        markup = upd.edited[1]["reply_markup"]
+        assert (any(b.callback_data == "nyt_my_tree" for b in buttons(markup))) is expected
