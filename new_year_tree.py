@@ -226,3 +226,251 @@ def claim_pass_notice(client, test_id: str, climber: Climber, now: Optional[date
         "last_passed_notice_on": today,
     }, on_conflict="test_id,user_id").execute()
     return True
+
+
+# ---------------------------------------------------------------- layout + rendering
+import functools
+import io
+
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+from tree_translations import t
+
+W, H = 1080, 1350
+CX = 540
+APEX_Y, BASE_Y = 330, 1050
+MAX_SHOWN = 10
+TAG_H = 42
+TAG_GAP = 44
+CANVAS_MARGIN = 24
+BOT_HANDLE = "@friend_checking_bot"
+ASSET_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "new_year_tree")
+FONT_PATH = os.path.join(ASSET_DIR, "fonts", "Nunito-Variable.ttf")
+BALL_R, BALL_R_YOU = 26, 34
+# sprite size at 1x and where the ball centre sits inside it (see tools/build_tree_assets.py)
+SPRITE, SPRITE_CENTRE = (60, 75), (30, 45)
+SPRITE_YOU, SPRITE_YOU_CENTRE = (150, 160), (75, 90)
+
+
+@dataclass(frozen=True)
+class Placement:
+    climber: Climber
+    x: int
+    y: int
+    side: int
+    tag_x: int
+    tag_y: int
+    tag_w: int
+    tag_text: str
+    highlighted: bool
+
+
+FLOOR_Y = 1040  # lowest ornament centre: below this are the gifts
+GIFT_ZONE_Y = 960
+
+
+def level_y(level: int) -> float:
+    if level <= 0:
+        return float(FLOOR_Y)
+    return 1035 - (level - 1) * (1035 - 420) / 13
+
+
+def half_w(y: float) -> float:
+    return max(0.0, (y - APEX_Y) / (BASE_Y - APEX_Y) * 385)
+
+
+@functools.lru_cache(maxsize=32)
+def _font(size: int, weight: int = 800):
+    f = ImageFont.truetype(FONT_PATH, size)
+    try:
+        f.set_variation_by_axes([weight])
+    except Exception:  # pragma: no cover - static fallback font
+        pass
+    return f
+
+
+def _text_w(text: str, font) -> int:
+    l, _, r, _ = font.getbbox(text)
+    return int(r - l)
+
+
+def _sort_key(c: Climber):
+    return (-c.level, c.reached_at)
+
+
+def layout_climbers(climbers: list, viewer_id: Optional[str], highlight_id: Optional[str],
+                    lang: str = "en") -> tuple:
+    """Returns (placements for levels 0-14, climbers on the star (crown first), hidden count)."""
+    focus = {str(x) for x in (viewer_id, highlight_id) if x}
+    ordered = sorted(climbers, key=_sort_key)
+    star = [c for c in ordered if c.level >= MAX_LEVEL]
+    rest = [c for c in ordered if c.level < MAX_LEVEL]
+    focus_star = [c for c in star if c.user_id in focus]
+    if focus_star:
+        star = focus_star[:1] + [c for c in star if c is not focus_star[0]]
+
+    slots = MAX_SHOWN - min(len(star), 1)
+    shown = rest[:slots]
+    for c in rest[slots:]:
+        if c.user_id in focus and shown:
+            shown[-1] = c
+            shown.sort(key=_sort_key)
+            break
+    hidden = len(rest) - len(shown) + max(len(star) - 1, 0)
+
+    sides = [1 if i % 2 == 0 else -1 for i in range(len(shown))]
+    ys = [level_y(c.level) for c in shown]
+    for side in (1, -1):
+        idx = [i for i, sd in enumerate(sides) if sd == side]
+        for a, b in zip(idx, idx[1:]):          # push down to keep tags apart
+            ys[b] = max(ys[b], ys[a] + TAG_GAP)
+        if idx:
+            ys[idx[-1]] = min(ys[idx[-1]], FLOOR_Y)
+        for a, b in reversed(list(zip(idx, idx[1:]))):  # then up, so nobody sits on the gifts
+            ys[a] = min(ys[a], ys[b] - TAG_GAP)
+
+    tag_font = _font(24, 800)
+    placements = []
+    for i, c in enumerate(shown):
+        side, y = sides[i], ys[i]
+        hl = c.user_id in focus
+        r = BALL_R_YOU if hl else BALL_R
+        spread = 0.55 if y <= GIFT_ZONE_Y else 0.78  # bottom row hangs outside the gift boxes
+        x = CX + side * half_w(y) * spread
+        label = t(lang, "you") if (viewer_id and c.user_id == str(viewer_id)) else c.name
+        text = f"{label} · {c.level}"
+        tw = _text_w(text, tag_font) + 40  # int
+        tag_x = x + side * (r + tw / 2 + 10)
+        off_canvas = tag_x - tw / 2 < CANVAS_MARGIN or tag_x + tw / 2 > W - CANVAS_MARGIN
+        if off_canvas and y <= GIFT_ZONE_Y:  # bottom row keeps tags outside, over the snow
+            tag_x = x - side * (r + tw / 2 + 10)
+        half_tag = (tw + 1) // 2
+        tag_x = min(max(int(round(tag_x)), CANVAS_MARGIN + half_tag), W - CANVAS_MARGIN - half_tag)
+        placements.append(Placement(climber=c, x=int(x), y=int(y), side=side, tag_x=int(tag_x),
+                                    tag_y=int(y - TAG_H / 2), tag_w=int(tw), tag_text=text,
+                                    highlighted=hl))
+    return placements, star, hidden
+
+
+@functools.lru_cache(maxsize=1)
+def _assets():
+    bg = Image.open(os.path.join(ASSET_DIR, "bg.png")).convert("RGBA")
+    balls = [Image.open(os.path.join(ASSET_DIR, f"ornament_{i}.png")).convert("RGBA").resize(SPRITE, Image.LANCZOS)
+             for i in range(6)]
+    you = Image.open(os.path.join(ASSET_DIR, "ornament_you.png")).convert("RGBA").resize(SPRITE_YOU, Image.LANCZOS)
+    return bg, balls, you
+
+
+def _fit_font(text: str, size: int, weight: int, max_w: int):
+    while size > 16 and _text_w(text, _font(size, weight)) > max_w:
+        size -= 2
+    return _font(size, weight)
+
+
+def _centered(draw, y: int, text: str, font, fill):
+    draw.text((CX, y), text, font=font, fill=fill, anchor="ms")
+
+
+def _pill(layer, cx: float, top: float, w: float, h: float, fill, outline=None):
+    d = ImageDraw.Draw(layer)
+    d.rounded_rectangle([cx - w / 2, top, cx + w / 2, top + h], radius=h / 2, fill=fill, outline=outline, width=2)
+
+
+def _nudge(viewer: Climber, climbers: list, lang: str):
+    """(text with \\x00 marking the name, name) for the bottom card."""
+    if viewer.level >= MAX_LEVEL:
+        return t(lang, "nudge_star"), None
+    above = sorted((c for c in climbers if c.level > viewer.level and c.user_id != viewer.user_id),
+                   key=lambda c: (c.level, c.reached_at))
+    if not above:
+        return t(lang, "nudge_top"), None
+    c = above[0]
+    k = c.level - viewer.level
+    key = "nudge_above_one" if k == 1 else "nudge_above"
+    return t(lang, key, name="\x00", k=k), c.name
+
+
+def _draw_two_tone(draw, y: int, template: str, name: Optional[str], font, base, accent, max_w: int):
+    parts = template.split("\x00") if name else [template]
+    pieces = []
+    for i, p in enumerate(parts):
+        if p:
+            pieces.append((p, base))
+        if name and i < len(parts) - 1:
+            pieces.append((name, accent))
+    full = "".join(p for p, _ in pieces)
+    font = _fit_font(full, font.size, 900, max_w)
+    x = CX - _text_w(full, font) / 2
+    for text, color in pieces:
+        draw.text((x, y), text, font=font, fill=color, anchor="ls")
+        x += draw.textlength(text, font=font)
+
+
+def render_tree(owner_name: str, climbers: list, lang: str, viewer_id: Optional[str] = None,
+                highlight_id: Optional[str] = None) -> io.BytesIO:
+    """Draw the owner's tree as a JPEG. viewer_id = the friend looking at it (gets 'You' + level card)."""
+    bg, balls, you_ball = _assets()
+    img = bg.copy()
+    draw = ImageDraw.Draw(img)
+    placements, star, hidden = layout_climbers(climbers, viewer_id, highlight_id, lang)
+
+    # header
+    title = t(lang, "tree_title", name=owner_name)
+    _centered(draw, 105, title, _fit_font(title, 58, 900, 1000), (255, 255, 255))
+    sub = t(lang, "tree_subtitle")
+    _centered(draw, 160, sub, _fit_font(sub, 30, 700, 1000), (255, 213, 79))
+
+    # crown (first climber on the star)
+    if star:
+        c = star[0]
+        crown_label = t(lang, "you") if viewer_id and c.user_id == str(viewer_id) else c.name
+        text = f"{crown_label} · 15/15"
+        f = _font(26, 800)
+        w = _text_w(text, f) + 48
+        _pill(img, CX, 198, w, 44, (255, 243, 196, 255))
+        _centered(draw, 229, text, f, (59, 36, 0))
+
+    # ornaments + tags
+    tag_font = _font(24, 800)
+    for i, p in enumerate(placements):
+        if p.highlighted:
+            glow = Image.new("RGBA", img.size, (0, 0, 0, 0))
+            ImageDraw.Draw(glow).ellipse([p.x - 52, p.y - 52, p.x + 52, p.y + 52], fill=(255, 247, 194, 150))
+            img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(10)))
+            sprite, (ox, oy) = you_ball, SPRITE_YOU_CENTRE
+        else:
+            sprite, (ox, oy) = balls[i % len(balls)], SPRITE_CENTRE
+        img.alpha_composite(sprite, (p.x - ox, p.y - oy))
+        fill = (255, 213, 79, 255) if p.highlighted else (255, 255, 255, 238)
+        _pill(img, p.tag_x, p.tag_y, p.tag_w, TAG_H, fill, outline=(0, 0, 0, 34))
+        color = (59, 36, 0) if p.highlighted else (31, 42, 68)
+        draw.text((p.tag_x, p.tag_y + 30), p.tag_text, font=tag_font, fill=color, anchor="ms")
+
+    # bottom card
+    shadow = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    ImageDraw.Draw(shadow).rounded_rectangle([60, 1158, 1020, 1328], radius=36, fill=(0, 0, 0, 110))
+    img.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(12)))
+    draw.rounded_rectangle([60, 1150, 1020, 1320], radius=36, fill=(253, 246, 232))
+    red, ink, muted = (214, 69, 69), (43, 26, 14), (138, 109, 82)
+
+    viewer = next((c for c in climbers if viewer_id and c.user_id == str(viewer_id)), None)
+    if viewer is not None:
+        badge = t(lang, "level_badge", n=viewer.level)
+        bf = _font(26, 900)
+        bw = max(320, _text_w(badge, bf) + 60)
+        draw.rounded_rectangle([CX - bw / 2, 1128, CX + bw / 2, 1180], radius=16, fill=red)
+        _centered(draw, 1164, badge, bf, (255, 255, 255))
+        template, name = _nudge(viewer, climbers, lang)
+        _draw_two_tone(draw, 1235, template, name, _font(34, 900), ink, red, 900)
+    else:
+        line = t(lang, "owner_card", n=len(climbers)) if climbers else t(lang, "tree_empty")
+        _centered(draw, 1238, line, _fit_font(line, 36, 900, 900), ink)
+
+    footer = f"{t(lang, 'more_climbers', m=hidden)} · {BOT_HANDLE}" if hidden else BOT_HANDLE
+    _centered(draw, 1285, footer, _fit_font(footer, 24, 700, 900), muted)
+
+    out = io.BytesIO()
+    img.convert("RGB").save(out, format="JPEG", quality=92, subsampling=0)
+    out.seek(0)
+    out.name = "new_year_tree.jpg"
+    return out

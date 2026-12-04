@@ -2,7 +2,7 @@
 Texts for the New Year tree (uz / ru / en).
 
 Keys drawn INTO the image (tree_title, tree_subtitle, level_badge, nudge_*, owner_card,
-tree_empty, more_climbers, on_star_more, you) must not contain emoji: the font has none.
+tree_empty, more_climbers, you) must not contain emoji: the font has none.
 Caption/button texts may use emoji. tree_caption_title and passed_you are HTML captions:
 callers must html.escape() the names they pass in.
 """
@@ -19,7 +19,6 @@ TREE_TEXTS = {
         "owner_card": "{n} friends are climbing your tree",
         "tree_empty": "Be the first to climb!",
         "more_climbers": "+{m} more climbers",
-        "on_star_more": "+{k} more on the star",
         "you": "You",
         "btn_climb_again": "🔁 Climb again",
         "btn_create_tree": "🎄 Create my tree",
@@ -47,7 +46,6 @@ TREE_TEXTS = {
         "owner_card": "Archangizga {n} ta do'st chiqmoqda",
         "tree_empty": "Birinchi bo'lib chiqing!",
         "more_climbers": "yana +{m} ishtirokchi",
-        "on_star_more": "yulduzda yana +{k}",
         "you": "Siz",
         "btn_climb_again": "🔁 Yana chiqish",
         "btn_create_tree": "🎄 O'z archamni yaratish",
@@ -75,7 +73,6 @@ TREE_TEXTS = {
         "owner_card": "На твою ёлку забираются друзей: {n}",
         "tree_empty": "Стань первым на ёлке!",
         "more_climbers": "и ещё +{m}",
-        "on_star_more": "на звезде ещё +{k}",
         "you": "Ты",
         "btn_climb_again": "🔁 Забраться снова",
         "btn_create_tree": "🎄 Создать свою ёлку",

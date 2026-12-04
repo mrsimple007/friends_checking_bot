@@ -165,7 +165,7 @@ REQUIRED_KEYS = {
     "nudge_top", "owner_card", "tree_empty", "more_climbers", "you", "btn_climb_again",
     "btn_create_tree", "btn_share_tree", "btn_open_tree", "btn_my_tree", "next_climb_tomorrow",
     "retake_used", "retake_not_allowed", "passed_you", "recreate_warning", "btn_yes", "btn_cancel",
-    "share_tree_text", "on_star_more", "tree_caption_title",
+    "share_tree_text", "tree_caption_title",
 }
 
 
@@ -195,3 +195,113 @@ def test_test_share_texts_switch_in_season(monkeypatch):
     monkeypatch.setattr(tree_translations, "is_season", lambda: True)
     intro, text = tree_translations.test_share_texts("ru", base)
     assert intro == tree_translations.NY_SHARE["ru"]["intro"] and "ёлк" in text.lower()
+
+
+# ---------------------------------------------------------------- Task 4: layout + render
+import io
+import random as _random
+
+from PIL import Image
+
+from new_year_tree import layout_climbers, render_tree, W as TREE_W, H as TREE_H
+
+
+def _c(uid, level, day=1, name=None):
+    return Climber(user_id=str(uid), name=name or f"User{uid}", level=level,
+                   reached_at=datetime(2026, 12, day, tzinfo=timezone.utc))
+
+
+def test_layout_top10_and_hidden_count():
+    climbers = [_c(i, i % 15) for i in range(14)]  # levels 0..13, no star
+    placements, star, hidden = layout_climbers(climbers, None, None)
+    assert len(placements) == 10 and star == [] and hidden == 4
+    assert [p.climber.level for p in placements] == sorted((p.climber.level for p in placements), reverse=True)
+
+
+def test_layout_viewer_outside_top10_is_shown_and_highlighted():
+    climbers = [_c(i, 10) for i in range(12)] + [_c("me", 1)]
+    placements, _, hidden = layout_climbers(climbers, "me", None)
+    mine = [p for p in placements if p.climber.user_id == "me"]
+    assert len(placements) == 10 and hidden == 3
+    assert mine and mine[0].highlighted
+    assert sum(p.highlighted for p in placements) == 1
+
+
+def test_layout_ties_by_reached_at():
+    climbers = [_c("late", 9, day=5), _c("early", 9, day=2)]
+    placements, _, _ = layout_climbers(climbers, None, None)
+    assert [p.climber.user_id for p in placements] == ["early", "late"]
+    assert placements[0].side == -placements[1].side
+
+
+def test_layout_star_climbers():
+    climbers = [_c("b", 15, day=3), _c("a", 15, day=1), _c("c", 15, day=4), _c("x", 5)]
+    placements, star, hidden = layout_climbers(climbers, None, None)
+    assert [c.user_id for c in star][0] == "a"
+    assert hidden == 2 and [p.climber.user_id for p in placements] == ["x"]
+
+
+def test_layout_viewer_on_star_gets_crown():
+    climbers = [_c("a", 15, day=1), _c("me", 15, day=9)]
+    _, star, _ = layout_climbers(climbers, "me", None)
+    assert star[0].user_id == "me"
+
+
+def test_layout_tags_inside_canvas_and_no_vertical_overlap():
+    rnd = _random.Random(42)
+    for _ in range(30):
+        climbers = [_c(i, rnd.randint(0, 14), day=rnd.randint(1, 20), name="Александрина…")
+                    for i in range(rnd.randint(1, 16))]
+        placements, _, _ = layout_climbers(climbers, None, None)
+        for p in placements:
+            assert 24 <= p.tag_x - p.tag_w / 2 and p.tag_x + p.tag_w / 2 <= TREE_W - 24
+        for side in (1, -1):
+            ys = sorted(p.y for p in placements if p.side == side)
+            assert all(b - a >= 44 for a, b in zip(ys, ys[1:]))
+
+
+def _png(buf):
+    img = Image.open(buf)
+    img.load()
+    return img
+
+
+def test_render_returns_1080x1350_png():
+    climbers = [_c(1, 15, name="Ali"), _c(2, 13, name="Dilnoza"), _c("me", 9, name="Bekzod"), _c(4, 11, name="Jamshid")]
+    img = _png(render_tree("Sevinch", climbers, "en", viewer_id="me"))
+    assert img.format == "JPEG" and img.size == (TREE_W, TREE_H)
+
+
+def test_render_empty_tree():
+    img = _png(render_tree("Sevinch", [], "uz"))
+    assert img.size == (TREE_W, TREE_H)
+
+
+def test_render_cyrillic_name():
+    img = _png(render_tree("Ёлка", [_c(1, 3, name="Шахзода")], "ru", highlight_id="1"))
+    assert img.size == (TREE_W, TREE_H)
+
+
+def test_layout_low_levels_stay_above_the_gifts():
+    climbers = [_c(i, 1 if i % 3 else 0, day=i + 1) for i in range(10)]
+    placements, _, _ = layout_climbers(climbers, None, None)
+    assert max(p.y for p in placements) <= 1040
+    for side in (1, -1):
+        ys = sorted(p.y for p in placements if p.side == side)
+        assert all(b - a >= 44 for a, b in zip(ys, ys[1:]))
+
+
+def test_bottom_ornaments_hang_outside_the_gift_boxes():
+    climbers = [_c(i, 1, day=i + 1) for i in range(4)]
+    placements, _, _ = layout_climbers(climbers, None, None)
+    for p in placements:
+        if p.y > 960:
+            assert p.x < 270 or p.x > 800, (p.x, p.y)
+
+
+def test_bottom_tags_stay_on_the_outer_side():
+    climbers = [_c(i, 1, day=i + 1, name="Madina") for i in range(4)]
+    placements, _, _ = layout_climbers(climbers, None, None)
+    for p in placements:
+        if p.y > 960:
+            assert (p.tag_x - p.x) * p.side > 0
