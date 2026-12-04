@@ -18,8 +18,11 @@ import tempfile
 W, H = 1080, 1350
 CX = 540
 APEX, BASE = 330, 1050
-BALL_COLORS = [("#ff6b6b", "#b71c1c"), ("#6ec6ff", "#0d47a1"), ("#ffe082", "#e6a100"),
-               ("#ce93d8", "#6a1b9a"), ("#80cbc4", "#00695c"), ("#ffab91", "#bf360c")]
+# 0-5: normal ornaments (no gold: gold is reserved for the highlighted one), 6: highlight gold
+BALL_COLORS = [("#ff6b6b", "#b71c1c"), ("#6ec6ff", "#0d47a1"), ("#eef2f7", "#7d8ca3"),
+               ("#ce93d8", "#6a1b9a"), ("#80cbc4", "#00695c"), ("#ffab91", "#bf360c"),
+               ("#ffe082", "#e6a100")]
+GOLD = 6
 
 
 def half_w(y):
@@ -183,7 +186,7 @@ def main():
         body = defs("S") + ball(30, 45, i, False, "S")
         _shoot(a.chrome, _svg(w, h, body, scale=2), w * 2, h * 2, os.path.join(a.out, f"ornament_{i}.png"))
     w, h = SPRITE_YOU
-    body = defs("Y") + ball(75, 90, 2, True, "Y")
+    body = defs("Y") + ball(75, 90, GOLD, True, "Y")
     _shoot(a.chrome, _svg(w, h, body, scale=2), w * 2, h * 2, os.path.join(a.out, "ornament_you.png"))
     print("assets written to", a.out)
 

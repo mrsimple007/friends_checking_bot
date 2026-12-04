@@ -354,3 +354,19 @@ def test_display_name_styled_and_unsupported_scripts():
     assert display_name("1️⃣ Ali", None) == "1 Ali"     # keycap mark dropped
     assert display_name("王小明", "wang") == "@wang"      # no CJK glyphs in the font
     assert display_name("Ўғил Қаҳрамон", None) == "Ўғил Қаҳрамо…"
+
+
+def test_only_the_highlight_ornament_is_gold():
+    import colorsys, os
+    from new_year_tree import ASSET_DIR
+
+    def is_gold(path):
+        img = Image.open(path).convert("RGBA")
+        px = [p for p in img.getdata() if p[3] > 200]
+        r, g, b = (sum(p[i] for p in px) / len(px) / 255 for i in range(3))
+        h, s, v = colorsys.rgb_to_hsv(r, g, b)
+        return 0.08 <= h <= 0.17 and s > 0.35
+
+    for i in range(6):
+        assert not is_gold(os.path.join(ASSET_DIR, f"ornament_{i}.png")), i
+    assert is_gold(os.path.join(ASSET_DIR, "ornament_you.png"))
