@@ -420,7 +420,9 @@ def _draw_two_tone(draw, y: int, template: str, name: Optional[str], font, base,
 
 
 def render_tree(owner_name: str, climbers: list, lang: str, viewer_id: Optional[str] = None,
-                highlight_id: Optional[str] = None) -> io.BytesIO:
+                highlight_id: Optional[str] = None, *, title: Optional[str] = None,
+                subtitle: Optional[str] = None, card_badge: Optional[str] = None,
+                card_line: Optional[str] = None, footer: Optional[str] = None) -> io.BytesIO:
     """Draw the owner's tree as a JPEG. viewer_id = the friend looking at it (gets 'You' + level card)."""
     bg, balls, you_ball = _assets()
     img = bg.copy()
@@ -428,9 +430,9 @@ def render_tree(owner_name: str, climbers: list, lang: str, viewer_id: Optional[
     placements, star, hidden = layout_climbers(climbers, viewer_id, highlight_id, lang)
 
     # header
-    title = t(lang, "tree_title", name=owner_name)
+    title = title or t(lang, "tree_title", name=owner_name)
     _centered(draw, 105, title, _fit_font(title, 58, 900, 1000), (255, 255, 255))
-    sub = t(lang, "tree_subtitle")
+    sub = subtitle or t(lang, "tree_subtitle")
     _centered(draw, 160, sub, _fit_font(sub, 30, 700, 1000), (255, 213, 79))
 
     # crown (first climber on the star)
@@ -467,7 +469,14 @@ def render_tree(owner_name: str, climbers: list, lang: str, viewer_id: Optional[
     red, ink, muted = (214, 69, 69), (43, 26, 14), (138, 109, 82)
 
     viewer = next((c for c in climbers if viewer_id and c.user_id == str(viewer_id)), None)
-    if viewer is not None:
+    if card_line:  # custom card (broadcast promo)
+        if card_badge:
+            bf = _font(26, 900)
+            bw = max(220, _text_w(card_badge, bf) + 60)
+            draw.rounded_rectangle([CX - bw / 2, 1128, CX + bw / 2, 1180], radius=16, fill=red)
+            _centered(draw, 1164, card_badge, bf, (255, 255, 255))
+        _centered(draw, 1238, card_line, _fit_font(card_line, 36, 900, 900), ink)
+    elif viewer is not None:
         badge = t(lang, "level_badge", n=viewer.level)
         bf = _font(26, 900)
         bw = max(320, _text_w(badge, bf) + 60)
@@ -479,7 +488,8 @@ def render_tree(owner_name: str, climbers: list, lang: str, viewer_id: Optional[
         line = t(lang, "owner_card", n=len(climbers)) if climbers else t(lang, "tree_empty")
         _centered(draw, 1238, line, _fit_font(line, 36, 900, 900), ink)
 
-    footer = f"{t(lang, 'more_climbers', m=hidden)} · {BOT_HANDLE}" if hidden else BOT_HANDLE
+    if footer is None:
+        footer = f"{t(lang, 'more_climbers', m=hidden)} · {BOT_HANDLE}" if hidden else BOT_HANDLE
     _centered(draw, 1285, footer, _fit_font(footer, 24, 700, 900), muted)
 
     out = io.BytesIO()

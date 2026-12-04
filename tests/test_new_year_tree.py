@@ -370,3 +370,61 @@ def test_only_the_highlight_ornament_is_gold():
     for i in range(6):
         assert not is_gold(os.path.join(ASSET_DIR, f"ornament_{i}.png")), i
     assert is_gold(os.path.join(ASSET_DIR, "ornament_you.png"))
+
+
+# ---------------------------------------------------------------- broadcast promo image
+def test_promo_image_per_language():
+    for lang in ("uz", "ru", "en"):
+        img = Image.open(new_year_broadcast.render_promo(lang))
+        img.load()
+        assert img.size == (TREE_W, TREE_H) and img.format == "JPEG"
+
+
+def test_render_tree_custom_texts_still_default_without_them():
+    a = render_tree("Sevinch", [_c(1, 3)], "en").getvalue()
+    b = render_tree("Sevinch", [_c(1, 3)], "en", title="New Year tree", subtitle="x",
+                    card_badge="NEW", card_line="Let your friends climb", footer="/start").getvalue()
+    assert a != b
+
+
+def test_broadcast_language_from_message():
+    for lang in ("uz", "ru", "en"):
+        msg = new_year_broadcast.generate_new_year_message("Ali", lang)
+        assert new_year_broadcast.language_of(msg) == lang
+    assert new_year_broadcast.language_of("something else") == "en"
+
+
+def test_broadcast_caption_fits_telegram_limit():
+    for lang in ("uz", "ru", "en"):
+        assert len(new_year_broadcast.generate_new_year_message("Александрина-Мария", lang)) <= 1024
+
+
+def test_broadcast_uploads_photo_once_then_reuses_file_id():
+    import asyncio, json
+
+    class Resp:
+        def __init__(self, body):
+            self.status, self._body = 200, body
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def text(self): return json.dumps(self._body)
+        async def json(self): return self._body
+
+    class Session:
+        def __init__(self): self.posts = []
+        def post(self, url, json=None, data=None):
+            self.posts.append({"url": url, "json": json, "data": data})
+            return Resp({"ok": True, "result": {"photo": [{"file_id": "small"}, {"file_id": "BIG"}]}})
+
+    new_year_broadcast._FILE_IDS.clear()
+    s = Session()
+    msg = new_year_broadcast.generate_new_year_message("Ali", "uz")
+
+    async def go():
+        r1 = await new_year_broadcast.send_photo_safe(s, "TOKEN", 1, msg)
+        r2 = await new_year_broadcast.send_photo_safe(s, "TOKEN", 2, msg)
+        return r1, r2
+    r1, r2 = asyncio.run(go())
+    assert r1["success"] and r2["success"]
+    assert s.posts[0]["data"] is not None and s.posts[0]["url"].endswith("/sendPhoto")  # upload
+    assert s.posts[1]["json"]["photo"] == "BIG" and s.posts[1]["json"]["caption"] == msg  # reuse
