@@ -617,7 +617,15 @@ async def handle_quiz_retake(update: Update, context: ContextTypes.DEFAULT_TYPE)
         
         if test_result.data:
             test_id = test_result.data[0]['id']
-            
+
+            # New Year season: this retake uses the friend's one tree climb for today
+            import new_year_tree as nyt
+            if (nyt.is_season() and nyt.has_climbed(supabase, test_id, str(user_id))
+                    and not nyt.can_retake_today(supabase, test_id, str(user_id))):
+                from tree_translations import t as tree_t
+                await query.edit_message_text(tree_t(context.user_data.get('language', 'en'), 'retake_used'))
+                return
+
             # Redirect to test
             from main import show_taking_test_question
             

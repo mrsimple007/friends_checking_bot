@@ -410,3 +410,17 @@ def test_create_my_tree_button_works_on_photo(main, monkeypatch):
     assert state == main.CREATING_TEST
     assert ctx.user_data["current_question"] == 0
     assert len(bot.messages) >= 2  # intro + first question sent as new messages
+
+
+def test_streak_quiz_retake_respects_daily_tree_limit(main, monkeypatch):
+    import streak_actions
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    seed(fake_db(), climbs=[_climb(FRIEND, 4)])
+    fake_db().tables["new_year_tree_climbs"][0]["last_retake_on"] = TODAY
+    bot = FakeBot()
+    ctx = make_context(bot)
+    ctx.user_data["taking_test_id"] = None
+    upd = make_update(data=f"streak_friend_quiz_{OWNER}", bot=bot)
+    run(streak_actions.handle_quiz_retake(upd, ctx))
+    assert ctx.user_data["taking_test_id"] is None  # quiz not started
+    assert "come back tomorrow" in (upd.edited[0][0] if upd.edited else upd.answered[0][0])
