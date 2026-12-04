@@ -24,7 +24,7 @@ TREE_TEXTS = {
         "btn_create_tree": "🎄 Create my tree",
         "btn_share_tree": "📤 Share this tree",
         "btn_open_tree": "🎄 Open tree",
-        "btn_my_tree": "🎄 My tree",
+        "btn_my_tree": "🖼 Tree picture",
         "next_climb_tomorrow": "Next climb tomorrow 🌙",
         "retake_used": "You've already climbed today — come back tomorrow 🌙",
         "retake_not_allowed": "This tree isn't available.",
@@ -51,7 +51,7 @@ TREE_TEXTS = {
         "btn_create_tree": "🎄 O'z archamni yaratish",
         "btn_share_tree": "📤 Archani ulashish",
         "btn_open_tree": "🎄 Archani ochish",
-        "btn_my_tree": "🎄 Mening archam",
+        "btn_my_tree": "🖼 Archa rasmi",
         "next_climb_tomorrow": "Keyingi urinish ertaga 🌙",
         "retake_used": "Bugun allaqachon chiqdingiz — ertaga qayting 🌙",
         "retake_not_allowed": "Bu archa mavjud emas.",
@@ -78,7 +78,7 @@ TREE_TEXTS = {
         "btn_create_tree": "🎄 Создать свою ёлку",
         "btn_share_tree": "📤 Поделиться ёлкой",
         "btn_open_tree": "🎄 Открыть ёлку",
-        "btn_my_tree": "🎄 Моя ёлка",
+        "btn_my_tree": "🖼 Картинка ёлки",
         "next_climb_tomorrow": "Следующая попытка завтра 🌙",
         "retake_used": "Сегодня ты уже забирался — возвращайся завтра 🌙",
         "retake_not_allowed": "Эта ёлка недоступна.",
@@ -128,3 +128,22 @@ def test_share_texts(lang: str, base: dict) -> tuple:
         ny = NY_SHARE.get(lang) or NY_SHARE["en"]
         return ny["intro"], ny["text"]
     return base["share_test_intro"], base["share_test_text"]
+
+
+# Existing bot buttons renamed during the season (translations.py keys -> New Year label)
+NY_BUTTONS = {
+    "uz": {"create_test": "🎄 Archangizni yarating", "my_tests": "🎄 Mening archam",
+           "create_your_test": "🎄 O'z archamni yaratish", "share_test": "📤 Archani ulashish"},
+    "ru": {"create_test": "🎄 Создать ёлку", "my_tests": "🎄 Моя ёлка",
+           "create_your_test": "🎄 Создать свою ёлку", "share_test": "📤 Поделиться ёлкой"},
+    "en": {"create_test": "🎄 Create your tree", "my_tests": "🎄 My tree",
+           "create_your_test": "🎄 Create my tree", "share_test": "📤 Share my tree"},
+}
+
+
+def seasonal_button(lang: str, key: str):
+    """New Year label for an existing button key, or None (out of season / not a renamed key)."""
+    table = NY_BUTTONS.get(lang) or NY_BUTTONS["en"]
+    if key not in table or not is_season():
+        return None
+    return table[key]

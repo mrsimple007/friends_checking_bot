@@ -490,3 +490,29 @@ def test_notify_passed_caps_fan_out(main, monkeypatch):
     seed(fake_db(), climbs=[_climb(1000 + i, i % 10) for i in range(30)] + [_climb(FRIEND, 12)])
     bot = FakeBot()
     assert run(nyt.notify_passed(bot, fake_db(), TEST_ID, str(FRIEND), -1, 12)) == 5
+
+
+# ---------------------------------------------------------------- seasonal button names
+
+def test_menu_buttons_get_new_year_names_in_season(main, monkeypatch):
+    import start_handler
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    assert start_handler.get_text("uz", "create_test") == "🎄 Archangizni yarating"
+    assert start_handler.get_text("ru", "my_tests") == "🎄 Моя ёлка"
+    assert start_handler.get_text("en", "create_your_test") == "🎄 Create my tree"
+    assert start_handler.get_text("uz", "share_test") == "📤 Archani ulashish"
+    from translations import TRANSLATIONS
+    assert start_handler.get_text("en", "settings") == TRANSLATIONS["en"]["settings"]
+
+
+def test_menu_buttons_unchanged_out_of_season(main, monkeypatch):
+    import start_handler
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: False)
+    assert start_handler.get_text("uz", "create_test") == "✨ Do'stlik testi"
+    assert start_handler.get_text("en", "my_tests") == "📊 My Tests"
+
+
+def test_tree_picture_button_label_differs_from_menu():
+    import tree_translations as tt
+    for lang in ("uz", "ru", "en"):
+        assert tt.t(lang, "btn_my_tree") != tt.NY_BUTTONS[lang]["my_tests"]

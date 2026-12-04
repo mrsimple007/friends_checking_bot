@@ -60,9 +60,10 @@ async def notify_admin_new_user(context: ContextTypes.DEFAULT_TYPE, user_id: int
 
 # Helper Functions
 def get_text(lang: str, key: str) -> str:
+    """Get translated text (New Year season: test buttons are named after the tree)"""
     from translations import TRANSLATIONS
-    """Get translated text"""
-    return TRANSLATIONS.get(lang, TRANSLATIONS['en']).get(key, key)
+    from tree_translations import seasonal_button
+    return seasonal_button(lang, key) or TRANSLATIONS.get(lang, TRANSLATIONS['en']).get(key, key)
 
 def get_user_language(user_id: int) -> str:
     """Get user's language from database"""

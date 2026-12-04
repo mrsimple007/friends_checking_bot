@@ -11,6 +11,8 @@ took the test is an ornament at the level they reached (correct answers, 0–15;
 - Owner: alert comes with the tree, only when the friend went up; "🎄 My tree" button in My tests.
 - Friends who get passed receive "⚡ X just climbed past you" (max once per person per tree per day).
 - Remaking a test in season asks for confirmation when the tree has ornaments.
+- Test buttons get New Year names in season ("🎄 Archangizni yarating", "🎄 Mening archam", …;
+  `tree_translations.NY_BUTTONS`); the tree picture button in My tests is "🖼 Archa rasmi".
 - New Year share wording for the owner's own share links. Broadcast text in `new_year_broadcast.py` (manual only).
 
 Outside the season the bot behaves exactly as before.
