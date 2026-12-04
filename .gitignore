@@ -86,3 +86,5 @@ node_modules/
 
 
 SIMPLEQUIZ_MESSAGE.py # This file is used to store messages for the SimpleQuiz Telegram bot.
+# brainstorming mockups
+.superpowers/
