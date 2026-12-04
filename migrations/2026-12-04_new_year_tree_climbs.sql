@@ -15,4 +15,6 @@ create table if not exists public.new_year_tree_climbs (
 );
 
 -- Only the bot's server-side key may read/write; no public policies on purpose.
+-- REQUIRES the bot to use the service_role / sb_secret_ key (bypasses RLS). With the anon key every
+-- read returns [] and writes fail with 42501: the tree then silently falls back to text.
 alter table public.new_year_tree_climbs enable row level security;

@@ -435,3 +435,58 @@ def test_streak_quiz_retake_respects_daily_tree_limit(main, monkeypatch):
     run(streak_actions.handle_quiz_retake(upd, ctx))
     assert ctx.user_data["taking_test_id"] is None  # quiz not started
     assert "come back tomorrow" in (upd.edited[0][0] if upd.edited else upd.answered[0][0])
+
+
+def test_notify_passed_batches_queries(main, monkeypatch):
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    monkeypatch.setattr(nyt, "PASS_NOTICE_DELAY", 0)
+    many = [{"telegram_id": str(1000 + i), "first_name": f"F{i}", "username": None, "language": "en"}
+            for i in range(20)]
+    seed(fake_db(), climbs=[_climb(1000 + i, 3) for i in range(20)] + [_climb(FRIEND, 12)])
+    fake_db().tables["friends_users"] += many
+    fake_db().calls.clear()
+    bot = FakeBot()
+    assert run(nyt.notify_passed(bot, fake_db(), TEST_ID, str(FRIEND), 2, 12)) == 20
+    assert len(fake_db().calls) <= 10 + 20  # a few batched reads + one write per recipient
+
+
+def test_notify_passed_retries_once_on_retry_after(main, monkeypatch):
+    from telegram.error import RetryAfter
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    monkeypatch.setattr(nyt, "PASS_NOTICE_DELAY", 0)
+    slept = []
+
+    async def fake_sleep(s):
+        slept.append(s)
+    monkeypatch.setattr(nyt.asyncio, "sleep", fake_sleep)
+    seed(fake_db(), climbs=[_climb(8, 9), _climb(FRIEND, 12)])
+    bot = FakeBot()
+    calls = {"n": 0}
+    real = bot.send_photo
+
+    async def flaky(**kw):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RetryAfter(3)
+        await real(**kw)
+    bot.send_photo = flaky
+    assert run(nyt.notify_passed(bot, fake_db(), TEST_ID, str(FRIEND), 8, 12)) == 1
+    assert 3 in slept
+
+
+def test_notify_passed_failed_send_does_not_use_up_the_day(main, monkeypatch):
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    monkeypatch.setattr(nyt, "PASS_NOTICE_DELAY", 0)
+    seed(fake_db(), climbs=[_climb(8, 9), _climb(FRIEND, 12)])
+    assert run(nyt.notify_passed(FakeBot(fail_photo=True), fake_db(), TEST_ID, str(FRIEND), 8, 12)) == 0
+    bot = FakeBot()
+    assert run(nyt.notify_passed(bot, fake_db(), TEST_ID, str(FRIEND), 8, 12)) == 1
+
+
+def test_notify_passed_caps_fan_out(main, monkeypatch):
+    monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
+    monkeypatch.setattr(nyt, "PASS_NOTICE_DELAY", 0)
+    monkeypatch.setattr(nyt, "MAX_PASS_NOTICES", 5)
+    seed(fake_db(), climbs=[_climb(1000 + i, i % 10) for i in range(30)] + [_climb(FRIEND, 12)])
+    bot = FakeBot()
+    assert run(nyt.notify_passed(bot, fake_db(), TEST_ID, str(FRIEND), -1, 12)) == 5

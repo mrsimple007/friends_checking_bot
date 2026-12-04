@@ -29,12 +29,18 @@ Seasonal, competitive and shareable version of the existing test, before New Yea
 - `tests/` — pytest suite (`pip install -r requirements-dev.txt`, then `python3 -m pytest tests -q`)
 
 ## Deploy
-1. Run `migrations/2026-12-04_new_year_tree_climbs.sql` in the Supabase SQL editor (check `tests.id` is `uuid`).
-2. `pip install -r requirements.txt` (adds `Pillow`, already used by certificates).
-3. Optional: `NEW_YEAR_START=YYYY-MM-DD`, `NEW_YEAR_END=YYYY-MM-DD` to move the season (defaults 2026-12-15 / 2027-01-07).
+1. **Check the bot's Supabase key first.** The new table has row-level security on and no policies, so only a
+   `service_role` / `sb_secret_…` key can use it. In the Supabase dashboard (Project Settings → API keys) confirm
+   which key `ACTIVITY_SUPABASE_KEY` is — do not paste it anywhere. If it is the anon/publishable key, the tree
+   silently falls back to text and the daily limit is not enforced: switch the bot to the secret key, or tell the
+   developer to add a policy instead.
+2. Run `migrations/2026-12-04_new_year_tree_climbs.sql` in the Supabase SQL editor (check `tests.id` is `uuid`).
+   Then confirm the bot can write: after one in-season test run, `select count(*) from new_year_tree_climbs;` > 0.
+3. `pip install -r requirements.txt` (adds `Pillow`, already used by certificates).
+4. Optional: `NEW_YEAR_START=YYYY-MM-DD`, `NEW_YEAR_END=YYYY-MM-DD` to move the season (defaults 2026-12-15 / 2027-01-07).
 
 ## How to test
-- Automated: `python3 -m pytest tests -q` (56 tests).
+- Automated: `python3 -m pytest tests -q` (64 tests).
 - Manual, on a **test bot** with `NEW_YEAR_START` = today: owner creates a test; friend A finishes (tree photo,
   owner gets tree alert); friend B scores higher than A (A gets "passed you"); A taps Climb again (works once,
   second time "come back tomorrow"); A reopens the test link (tree, not "already taken"); owner taps My tests →
