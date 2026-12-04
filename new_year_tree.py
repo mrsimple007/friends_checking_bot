@@ -23,7 +23,9 @@ DEFAULT_SEASON_END = "2027-01-07"
 NAME_MAX_CHARS = 12
 FALLBACK_NAME = "Friend"
 
-_DROP_CATEGORIES = {"So", "Sk", "Cs", "Co", "Cn", "Mn", "Cf"}
+_DROP_CATEGORIES = {"So", "Sk", "Cs", "Co", "Cn", "Mn", "Me", "Cf"}
+# Nunito only has Latin and Cyrillic glyphs: anything else would draw as an empty box.
+_SUPPORTED_PREFIXES = ("LATIN", "CYRILLIC", "DIGIT", "MODIFIER LETTER")
 
 
 def _now_tashkent(now: Optional[datetime] = None) -> datetime:
@@ -64,8 +66,19 @@ def level_from_score(score: int) -> int:
     return level_from_correct(int(float(score) * MAX_LEVEL / 100 + 0.5))
 
 
+def _drawable(ch: str) -> bool:
+    if unicodedata.category(ch) in _DROP_CATEGORIES:
+        return False
+    if ch.isascii():
+        return True
+    if unicodedata.category(ch).startswith(("Z", "P")):
+        return True
+    return unicodedata.name(ch, "").startswith(_SUPPORTED_PREFIXES)
+
+
 def _strip_symbols(text: str) -> str:
-    kept = "".join(ch for ch in text if unicodedata.category(ch) not in _DROP_CATEGORIES)
+    text = unicodedata.normalize("NFKC", text)  # 𝐀𝐥𝐢 / 𝓐𝓵𝓲 styled names -> plain letters
+    kept = "".join(ch for ch in text if _drawable(ch))
     return " ".join(kept.split())
 
 

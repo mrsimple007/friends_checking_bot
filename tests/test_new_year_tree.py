@@ -336,3 +336,21 @@ def test_new_year_message_all_languages_markdown_safe():
         # every MarkdownV2 special char outside bold markers must be escaped
         bare = msg.replace("\\\\", "")
         assert not _re.search(r"(?<!\\)[_\[\]()~`>#+\-=|{}.!]", bare), (lang, msg)
+
+
+# ---------------------------------------------------------------- final review fixes
+def test_requirements_files_parse():
+    from packaging.requirements import Requirement
+    for path in ("requirements.txt", "requirements-dev.txt"):
+        for line in open(path).read().splitlines():
+            line = line.strip()
+            if line and not line.startswith(("#", "-r")):
+                Requirement(line)  # raises InvalidRequirement on 'a>=1Pillow>=10'
+
+
+def test_display_name_styled_and_unsupported_scripts():
+    assert display_name("𝐀𝐥𝐢", None) == "Ali"          # math bold → NFKC
+    assert display_name("𝓢𝓮𝓿𝓲𝓷𝓬𝓱", None) == "Sevinch"
+    assert display_name("1️⃣ Ali", None) == "1 Ali"     # keycap mark dropped
+    assert display_name("王小明", "wang") == "@wang"      # no CJK glyphs in the font
+    assert display_name("Ўғил Қаҳрамон", None) == "Ўғил Қаҳрамо…"
