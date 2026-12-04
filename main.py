@@ -367,7 +367,9 @@ async def create_test_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
             from share import SHARE_TRANSLATIONS
             share_translations = SHARE_TRANSLATIONS.get(lang, SHARE_TRANSLATIONS['en'])
-            share_text_full = f"{share_translations['share_test_intro']}\n\n{existing_link}\n\n{share_translations['share_test_text']}"
+            from tree_translations import test_share_texts
+            _intro, _text = test_share_texts(lang, share_translations)
+            share_text_full = f"{_intro}\n\n{existing_link}\n\n{_text}"
             share_text_encoded = urllib.parse.quote(share_text_full)
 
             limit_text += f"\n\n🔗 <b>{get_text(lang, 'link')}:</b>\n<code>{existing_link}</code>"
@@ -602,8 +604,8 @@ async def save_test(update: Update, context: ContextTypes.DEFAULT_TYPE, lang: st
         from share import SHARE_TRANSLATIONS
         translations = SHARE_TRANSLATIONS.get(lang, SHARE_TRANSLATIONS['en'])
         
-        share_text_plain = translations['share_test_text']
-        share_text_intro = translations['share_test_intro']
+        from tree_translations import test_share_texts
+        share_text_intro, share_text_plain = test_share_texts(lang, translations)
         share_text_full = f"{share_text_intro}\n\n{share_link}\n\n{share_text_plain}"
         share_text_encoded = urllib.parse.quote(share_text_full)
         
@@ -931,8 +933,8 @@ async def my_tests(update: Update, context: ContextTypes.DEFAULT_TYPE):
         from share import SHARE_TRANSLATIONS
         translations = SHARE_TRANSLATIONS.get(lang, SHARE_TRANSLATIONS['en'])
         
-        share_text_plain = translations['share_test_text']
-        share_text_intro = translations['share_test_intro']
+        from tree_translations import test_share_texts
+        share_text_intro, share_text_plain = test_share_texts(lang, translations)
         share_text_full = f"{share_text_intro}\n\n{share_link}\n\n{share_text_plain}"
         share_text_encoded = urllib.parse.quote(share_text_full)
         

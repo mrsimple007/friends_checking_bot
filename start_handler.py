@@ -595,7 +595,9 @@ async def start_taking_test(update: Update, context: ContextTypes.DEFAULT_TYPE, 
             
             from share import SHARE_TRANSLATIONS
             share_translations = SHARE_TRANSLATIONS.get(lang, SHARE_TRANSLATIONS['en'])
-            share_text_full = f"{share_translations['share_test_intro']}\n\n{share_link}\n\n{share_translations['share_test_text']}"
+            from tree_translations import test_share_texts
+            _intro, _text = test_share_texts(lang, share_translations)
+            share_text_full = f"{_intro}\n\n{share_link}\n\n{_text}"
             share_text_encoded = urllib.parse.quote(share_text_full)
             
             keyboard = [

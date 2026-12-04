@@ -153,3 +153,45 @@ def test_claim_pass_notice_once_per_day():
     assert row["best_level"] == 9 and row["last_passed_notice_on"] == "2026-12-20"
     assert claim_pass_notice(db, TEST_ID, c, now=NOW) is False
     assert claim_pass_notice(db, TEST_ID, c, now=datetime(2026, 12, 21, 9, tzinfo=TASHKENT)) is True
+
+
+# ---------------------------------------------------------------- Task 5: texts
+import string
+
+import tree_translations
+
+REQUIRED_KEYS = {
+    "tree_title", "tree_subtitle", "level_badge", "nudge_above", "nudge_above_one", "nudge_star",
+    "nudge_top", "owner_card", "tree_empty", "more_climbers", "you", "btn_climb_again",
+    "btn_create_tree", "btn_share_tree", "btn_open_tree", "btn_my_tree", "next_climb_tomorrow",
+    "retake_used", "retake_not_allowed", "passed_you", "recreate_warning", "btn_yes", "btn_cancel",
+    "share_tree_text", "on_star_more", "tree_caption_title",
+}
+
+
+def _fields(s):
+    return {f for _, f, _, _ in string.Formatter().parse(s) if f}
+
+
+def test_all_tree_keys_in_all_languages():
+    texts = tree_translations.TREE_TEXTS
+    assert set(texts) == {"uz", "ru", "en"}
+    for lang in texts:
+        assert set(texts[lang]) == REQUIRED_KEYS, lang
+    for key in REQUIRED_KEYS:
+        assert _fields(texts["uz"][key]) == _fields(texts["ru"][key]) == _fields(texts["en"][key]), key
+
+
+def test_t_formats_and_falls_back_to_english():
+    assert tree_translations.t("en", "level_badge", n=9) == "LEVEL 9 / 15"
+    assert tree_translations.t("xx", "tree_title", name="Ali") == "Ali's New Year tree"
+    assert tree_translations.t("ru", "tree_title", name="Али") == "Ёлка Али"
+
+
+def test_test_share_texts_switch_in_season(monkeypatch):
+    base = {"share_test_intro": "INTRO", "share_test_text": "TEXT"}
+    monkeypatch.setattr(tree_translations, "is_season", lambda: False)
+    assert tree_translations.test_share_texts("en", base) == ("INTRO", "TEXT")
+    monkeypatch.setattr(tree_translations, "is_season", lambda: True)
+    intro, text = tree_translations.test_share_texts("ru", base)
+    assert intro == tree_translations.NY_SHARE["ru"]["intro"] and "ёлк" in text.lower()
