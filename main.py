@@ -49,6 +49,7 @@ import friend_answers
 import invites
 import letters
 import friend_trees
+import feature_stats
 import gifts
 import themes
 from tree_translations import t as tree_t
@@ -1357,6 +1358,7 @@ def main():
     letters.register(application)  # before the other conversations
     gifts.register(application)
     application.add_handler(CommandHandler("friends", friend_trees.show))
+    application.add_handler(CommandHandler("stats", feature_stats.stats_command))  # admins only
     application.add_handler(CallbackQueryHandler(friend_trees.show, pattern=r'^trees_\d+$'))
 
     # Daily question conversation

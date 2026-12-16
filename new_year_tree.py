@@ -548,7 +548,11 @@ def friend_keyboard(lang: str, test_id: str, can_retake: bool, bot_username: str
         rows.append([InlineKeyboardButton(t(lang, "btn_climb_again"), callback_data=f"nyt_retake_{test_id}")])
     if owner_id:
         from gifts import tx as gift_tx
-        rows.append([InlineKeyboardButton(gift_tx(lang, "btn_gift"), callback_data=f"gift_to_{owner_id}")])
+        import letters
+        row = [InlineKeyboardButton(gift_tx(lang, "btn_gift"), callback_data=f"gift_to_{owner_id}")]
+        if letters.can_write():
+            row.append(InlineKeyboardButton(letters.tx(lang, "btn_write"), callback_data=f"letter_write_{owner_id}"))
+        rows.append(row)
     rows.append([InlineKeyboardButton(t(lang, "btn_create_tree"), callback_data="create_test")])
     rows.append([InlineKeyboardButton(t(lang, "btn_share_tree"), url=share_url)])
     return InlineKeyboardMarkup(rows)

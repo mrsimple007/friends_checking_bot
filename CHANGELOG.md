@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 ### Added
+- `/stats` for admins: people and totals for letters, gifts, invites, themed tests and friends' answers.
+- "Write a letter" button on friends' trees and in the letter box.
+- `release_broadcast.py`: announcement of the December features with a promo picture per language.
 - Themed tests (love, family, work), gifts bought with points, friends' trees.
   See `docs/changes/2026-12-16-gifts-themes-trees.md`.
 - Invite points, daily marathon, New Year letter box and friends' answers.

@@ -91,6 +91,8 @@ def test_in_season_friend_gets_photo_with_buttons(main, monkeypatch):
     seed(db)
     bot = FakeBot()
     ctx = make_context(bot, correct=9)
+    import letters
+    monkeypatch.setattr(letters, "can_write", lambda now=None: True)
     run(main.calculate_test_score(make_update(), ctx, "en"))
     assert [p.chat_id for p in bot.photos] == [FRIEND]  # friend's result first, owner later
     run_tasks(ctx)
@@ -99,8 +101,8 @@ def test_in_season_friend_gets_photo_with_buttons(main, monkeypatch):
     assert friend[0].photo[:3] == b"\xff\xd8\xff"  # JPEG
     assert "60%" in friend[0].caption
     texts = btn_texts(friend[0].reply_markup)
-    assert texts == ["🔁 Climb again", "🎁 Send a gift", "🎄 Create my tree", "📤 Share this tree"]
-    share = buttons(friend[0].reply_markup)[3]
+    assert texts == ["🔁 Climb again", "🎁 Send a gift", "✍️ Write a letter", "🎄 Create my tree", "📤 Share this tree"]
+    share = buttons(friend[0].reply_markup)[4]
     assert f"start%3Ds_{TEST_ID}" in share.url or f"start=s_{TEST_ID}" in share.url
     owner = [p for p in bot.photos if p.chat_id == OWNER]
     assert len(owner) == 1 and "Bekzod" in owner[0].caption

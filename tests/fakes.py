@@ -52,6 +52,7 @@ class _Query:
         self.on_conflict = ""
         self._limit = None
         self._order = []
+        self._range = (0, None)
         self._negate = False
         self.ignore_duplicates = False
 
@@ -62,6 +63,14 @@ class _Query:
 
     def eq(self, col, val):
         self.filters.append(lambda r, c=col, v=val: str(r.get(c)) == str(v))
+        return self
+
+    def neq(self, col, val):
+        self.filters.append(lambda r, c=col, v=val: r.get(c) is not None and str(r.get(c)) != str(v))
+        return self
+
+    def range(self, first, last):
+        self._range = (first, last + 1)
         return self
 
     def in_(self, col, vals):
@@ -117,6 +126,7 @@ class _Query:
             for col, desc in reversed(self._order):
                 out.sort(key=lambda r, c=col: (r.get(c) is not None, r.get(c) if r.get(c) is not None else 0),
                          reverse=desc)
+            out = out[slice(*self._range)]
             return SimpleNamespace(data=out[: self._limit] if self._limit else out, count=len(out))
         if self.op in ("upsert", "insert"):
             items = self.payload if isinstance(self.payload, list) else [self.payload]

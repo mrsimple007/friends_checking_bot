@@ -31,7 +31,7 @@ WRITING, CONFIRMING = range(100, 102)
 TEXTS = {
     "uz": {
         "btn_box": "💌 Maktublar qutisi", "btn_share": "📤 Havolani yuborish", "btn_back": "🔙 Orqaga",
-        "btn_write": "✍️ Maktub yozish", "btn_send": "✅ Yuborish", "btn_rewrite": "✏️ Qayta yozish",
+        "btn_write": "✍️ Maktub yozish", "btn_to_friend": "✍️ Do'stimga maktub yozish", "btn_send": "✅ Yuborish", "btn_rewrite": "✏️ Qayta yozish",
         "btn_cancel": "❌ Bekor qilish", "btn_create": "🎄 O'z archamni yaratish",
         "btn_read": "💌 Maktublarni o'qish",
         "box": ("💌 <b>Yangi yil maktublari</b>\n\nDo'stlaringiz sizga maktub yozadi, siz esa ularni "
@@ -61,7 +61,7 @@ TEXTS = {
     },
     "ru": {
         "btn_box": "💌 Ящик писем", "btn_share": "📤 Отправить ссылку", "btn_back": "🔙 Назад",
-        "btn_write": "✍️ Написать письмо", "btn_send": "✅ Отправить", "btn_rewrite": "✏️ Переписать",
+        "btn_write": "✍️ Написать письмо", "btn_to_friend": "✍️ Написать другу", "btn_send": "✅ Отправить", "btn_rewrite": "✏️ Переписать",
         "btn_cancel": "❌ Отмена", "btn_create": "🎄 Создать свою ёлку", "btn_read": "💌 Читать письма",
         "box": ("💌 <b>Новогодние письма</b>\n\nДрузья пишут вам письма, а откроете вы их <b>{day}</b>. "
                 "До этого видны только подсказки 👀\n\n📬 Писем в ящике: <b>{n}</b>"),
@@ -90,7 +90,7 @@ TEXTS = {
     },
     "en": {
         "btn_box": "💌 Letter box", "btn_share": "📤 Send my link", "btn_back": "🔙 Back",
-        "btn_write": "✍️ Write a letter", "btn_send": "✅ Send", "btn_rewrite": "✏️ Rewrite",
+        "btn_write": "✍️ Write a letter", "btn_to_friend": "✍️ Write to a friend", "btn_send": "✅ Send", "btn_rewrite": "✏️ Rewrite",
         "btn_cancel": "❌ Cancel", "btn_create": "🎄 Create my tree", "btn_read": "💌 Read my letters",
         "box": ("💌 <b>New Year letters</b>\n\nYour friends write you letters and you open them on <b>{day}</b>. "
                 "Until then you only get hints 👀\n\n📬 Letters in your box: <b>{n}</b>"),
@@ -209,6 +209,7 @@ async def show_box(update, context):
             link = start_link(context.bot.username, f"letter_{uid}")
             text += "\n\n" + tx(lang, "link", link=link)
             rows.append([InlineKeyboardButton(tx(lang, "btn_share"), url=share_url(link, tx(lang, "share")))])
+            rows.append([InlineKeyboardButton(tx(lang, "btn_to_friend"), callback_data="trees_0")])
     except Exception as e:
         logger.error(f"LETTER_BOX_FAILED: user {uid}: {e}")
         text, rows = tx(lang, "error"), []

@@ -18,17 +18,17 @@ CHUNK = 100  # ids per request, keeps the URL short
 
 TEXTS = {
     "uz": {"btn": "🌲 Do'stlarim archalari", "back": "🔙 Orqaga",
-           "title": "🌲 <b>Do'stlaringiz archalari</b>\n\n🎄 chiqqan archalaringiz, ochib sovg'a yuborishingiz mumkin\n"
+           "title": "🌲 <b>Do'stlaringiz archalari</b>\n\n🎄 chiqqan archalaringiz, ochib sovg'a yoki maktub yuborishingiz mumkin\n"
                     "🧗 hali chiqmagan archalaringiz",
            "none": "Hali do'stlaringiz archalari yo'q. Do'stingizning testini yeching yoki o'z archangizni ulashing.",
            "closed": "Archalar mavsumi tugagan.", "error": "❌ Xatolik yuz berdi. Keyinroq urinib ko'ring."},
     "ru": {"btn": "🌲 Ёлки друзей", "back": "🔙 Назад",
-           "title": "🌲 <b>Ёлки друзей</b>\n\n🎄 вы уже на ёлке: откройте её и подарите подарок\n"
+           "title": "🌲 <b>Ёлки друзей</b>\n\n🎄 вы уже на ёлке: откройте её, чтобы отправить подарок или письмо\n"
                     "🧗 сюда вы ещё не забирались",
            "none": "Пока нет ёлок друзей. Пройдите тест друга или поделитесь своей ёлкой.",
            "closed": "Сезон ёлок закончился.", "error": "❌ Произошла ошибка. Попробуйте позже."},
     "en": {"btn": "🌲 Friends' trees", "back": "🔙 Back",
-           "title": "🌲 <b>Your friends' trees</b>\n\n🎄 trees you've climbed: open one and send a gift\n"
+           "title": "🌲 <b>Your friends' trees</b>\n\n🎄 trees you've climbed: open one to send a gift or a letter\n"
                     "🧗 trees you haven't climbed yet",
            "none": "No friends' trees yet. Take a friend's test or share your own tree.",
            "closed": "The tree season is over.", "error": "❌ Something went wrong. Please try again later."},
