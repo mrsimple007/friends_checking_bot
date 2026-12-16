@@ -162,7 +162,7 @@ TRANSLATIONS = {
         
         'test_intro_creator': '🎯 <b>Ajoyib tanlov!</b>\n\nEndi siz haqingizda 15 ta savolga javob bering. Do\'stlaringiz bu savollar orqali sizni qanchalik yaxshi bilishlarini sinab ko\'rishadi.\n\n<i>Tayyor bo\'lsangiz, boshlaymiz! Har bir savol uchun o\'zingizga mos javobni tanlang.</i>',
         
-        'test_intro': '🎮 <b>Do\'stlik testiga xush kelibsiz!</b>\n\nSizning do\'stingiz o\'zi haqida 15 ta savolga javob bergan. Endi navbat sizda — u haqida qanchalik ko\'p bilishingizni tekshirib ko\'ring!\n\n<i>Har bir to\'g\'ri javob uchun ball olasiz. Omad yor bo\'lsin! 🍀</i>',
+        'test_intro': '🎮 <b>Do\'stlik testiga xush kelibsiz!</b>\n\nSizning do\'stingiz o\'zi haqida 15 ta savolga javob bergan. Endi navbat sizda — u haqida qanchalik ko\'p bilishingizni tekshirib ko\'ring!\n\n<i>Har bir to\'g\'ri javob uchun ball olasiz. Omad yor bo\'lsin! 🍀</i>\n\n👀 Do\'stingiz javoblaringizni ko\'ra oladi.',
         
         'question': 'Savol',
         'last_question': 'So\'nggi savol',
@@ -274,7 +274,7 @@ TRANSLATIONS = {
         
         'test_intro_creator': '🎯 <b>Отличный выбор!</b>\n\nТеперь ответьте на 15 вопросов о себе. Ваши друзья пройдут эти вопросы и узнают, насколько хорошо они вас знают.\n\n<i>Готовы? Начинаем! Для каждого вопроса выберите подходящий для вас ответ.</i>',
         
-        'test_intro': '🎮 <b>Добро пожаловать в тест на дружбу!</b>\n\nВаш друг ответил на 15 вопросов о себе. Теперь ваша очередь — проверьте, насколько хорошо вы его знаете!\n\n<i>За каждый правильный ответ вы получите балл. Удачи! 🍀</i>',
+        'test_intro': '🎮 <b>Добро пожаловать в тест на дружбу!</b>\n\nВаш друг ответил на 15 вопросов о себе. Теперь ваша очередь — проверьте, насколько хорошо вы его знаете!\n\n<i>За каждый правильный ответ вы получите балл. Удачи! 🍀</i>\n\n👀 Друг сможет увидеть ваши ответы.',
         
         'question': 'Вопрос',
         'last_question': 'Последний вопрос',
@@ -382,7 +382,7 @@ TRANSLATIONS = {
         
         'test_intro_creator': '🎯 <b>Great choice!</b>\n\nNow answer 15 questions about yourself. Your friends will go through these questions to find out how well they know you.\n\n<i>Ready? Let\'s begin! For each question, choose the answer that fits you best.</i>',
         
-        'test_intro': '🎮 <b>Welcome to the Friendship Test!</b>\n\nYour friend answered 15 questions about themselves. Now it\'s your turn — check how well you know them!\n\n<i>You\'ll get points for each correct answer. Good luck! 🍀</i>',
+        'test_intro': '🎮 <b>Welcome to the Friendship Test!</b>\n\nYour friend answered 15 questions about themselves. Now it\'s your turn — check how well you know them!\n\n<i>You\'ll get points for each correct answer. Good luck! 🍀</i>\n\n👀 Your friend will be able to see your answers.',
         
         'question': 'Question',
         'last_question': 'Last question',

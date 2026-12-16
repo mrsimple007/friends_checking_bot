@@ -18,6 +18,8 @@ from config import supabase, model, TELEGRAM_BOT_TOKEN, FREE_BIRTHDAY_LIMIT, FRE
 from share import share_main
 from balance import premium_info_handler, subscribe_callback, approve_premium_payment, decline_premium_payment
 import urllib.parse
+import invites
+import letters
 from admin import *
 
 async def notify_admin_new_user(context: ContextTypes.DEFAULT_TYPE, user_id: int, username: str, first_name: str, last_name: str):
@@ -150,6 +152,13 @@ async def language_selected(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # Fallback: save user again
         save_user(user.id, user.username or '', lang, first_name=user.first_name or '', last_name=user.last_name or '')
     
+    # A new user who came to write a New Year letter
+    if 'pending_letter_to' in context.user_data:
+        letter_to = context.user_data.pop('pending_letter_to')
+        await query.edit_message_text(get_text(lang, 'welcome'), parse_mode=ParseMode.HTML)
+        await letters.send_letter_prompt(context.bot, update.effective_chat.id, user.id, letter_to, lang)
+        return
+
     # Check if there's a pending test
     if 'pending_test_id' in context.user_data:
         test_id = context.user_data.pop('pending_test_id')
@@ -264,6 +273,12 @@ async def show_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE, lan
             InlineKeyboardButton(get_text(lang, 'settings'), callback_data='settings')
         ]
     ]
+    growth_row = [InlineKeyboardButton(invites.tx(lang, 'btn_invite'), callback_data='invite')]
+    if invites.marathon_open():
+        growth_row.append(InlineKeyboardButton(invites.tx(lang, 'btn_marathon'), callback_data='marathon'))
+    keyboard.insert(3, growth_row)
+    if letters.nyt.is_season():
+        keyboard.insert(2, [InlineKeyboardButton(letters.tx(lang, 'btn_box'), callback_data='letter_box')])
     reply_markup = InlineKeyboardMarkup(keyboard)
     
     menu_text = get_text(lang, 'main_menu')
@@ -290,6 +305,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Clear any ongoing conversation data
     context.user_data.clear()
     
+    # Remember who brought a new user (before anything below saves them)
+    if context.args:
+        try:
+            invites.capture_invite(supabase, user.id, context.args[0])
+        except Exception as e:
+            logger.error(f"INVITE_CAPTURE_FAILED: user {user.id}: {e}")
+
     # NEW: Check if this is a streak link
     if context.args and context.args[0].startswith('streak_'):
         await handle_streak_link(update, context)
@@ -302,6 +324,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await start_taking_test(update, context, test_id)
         return
     
+    letter_to = context.args[0][len('letter_'):] if context.args and context.args[0].startswith('letter_') else None
+
     # Regular start - check if user exists
     try:
         result = supabase.table('friends_users').select('*').eq('telegram_id', str(user.id)).execute()
@@ -309,6 +333,12 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if result.data:
             # Existing user - get their language and show main menu directly
             lang = result.data[0]['language']
+
+            # New Year letter link
+            if letter_to:
+                await letters.send_letter_prompt(context.bot, update.effective_chat.id, user.id, letter_to, lang)
+                return
+
             logger.info(f"USER_ACTION: Existing user {user.id} started bot with language {lang}")
             
             # Show admin dashboard if admin
@@ -369,6 +399,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 last_name=user.last_name or ''
             )
             
+            if letter_to:
+                context.user_data['pending_letter_to'] = letter_to
+
             # Show language selection for new users
             await show_language_selection(update, context)
             

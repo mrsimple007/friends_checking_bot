@@ -6,3 +6,4 @@ supabase>=1.0.0
 google-generativeai
 python-dotenv>=1.0.0
 Pillow>=10
+python-dateutil>=2.8

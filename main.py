@@ -16,7 +16,7 @@ from telegram.ext import (
 from telegram.constants import ParseMode
 from config import supabase, model, TELEGRAM_BOT_TOKEN, FREE_BIRTHDAY_LIMIT, FREE_TEST_LIMIT
 from share import share_main
-from balance import premium_info_handler, subscribe_callback, approve_premium_payment, decline_premium_payment
+from balance import premium_active, premium_info_handler, subscribe_callback, approve_premium_payment, decline_premium_payment
 import urllib.parse
 from admin import *
 from start_handler import *
@@ -44,6 +44,9 @@ TAKING_TEST = 3
 from translations import TRANSLATIONS, get_friendship_level_message
 import html
 import new_year_tree as nyt
+import friend_answers
+import invites
+import letters
 from tree_translations import t as tree_t
 
 question0_img=os.environ.get("question0","")
@@ -176,11 +179,11 @@ def get_user_test_count(user_id: int) -> int:
         return 0
 
 def is_user_premium(user_id: int) -> bool:
-    """Check if user is premium"""
+    """Check if user is premium (and the paid period has not ended)"""
     try:
-        result = supabase.table('friends_users').select('is_premium').eq('telegram_id', str(user_id)).execute()
+        result = supabase.table('friends_users').select('is_premium, premium_until').eq('telegram_id', str(user_id)).execute()
         if result.data:
-            return result.data[0].get('is_premium', False)
+            return premium_active(result.data[0])
     except Exception as e:
         logger.error(f"Error checking premium status: {e}")
     return False
@@ -354,6 +357,7 @@ async def create_test_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     lang = get_user_language(user_id)
     
     # Clear any existing test creation data
+    context.user_data.pop('replacing_test_id', None)  # an unfinished remake must not delete anything now
     context.user_data.pop('test_answers', None)
     context.user_data.pop('current_question', None)
     context.user_data.pop('taking_test_id', None)
@@ -420,7 +424,7 @@ async def create_test_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     return CREATING_TEST
 
 async def recreate_test(update: Update, context: ContextTypes.DEFAULT_TYPE, confirmed: bool = False):
-    """Delete old test and start creating new one"""
+    """Start a new test that replaces the newest one; save_test deletes the old one once the new one is saved"""
     query = update.callback_query
     await query.answer()
     
@@ -428,10 +432,13 @@ async def recreate_test(update: Update, context: ContextTypes.DEFAULT_TYPE, conf
     lang = get_user_language(user_id)
     
     try:
+        # The newest test is the one shown to the owner
+        own = supabase.table('tests').select('id').eq('user_id', str(user_id)).order('created_at', desc=True).limit(1).execute()
+        old_test_id = own.data[0]['id'] if own.data else None
+
         # In season, remaking the test takes down the owner's New Year tree: confirm first
         if not confirmed and nyt.is_season():
-            own = supabase.table('tests').select('id').eq('user_id', str(user_id)).execute()
-            climbers = nyt.get_tree_climbers(supabase, own.data[0]['id']) if own.data else []
+            climbers = nyt.get_tree_climbers(supabase, old_test_id) if old_test_id else []
             if climbers:
                 keyboard = InlineKeyboardMarkup([
                     [InlineKeyboardButton(tree_t(lang, 'btn_yes'), callback_data='nyt_recreate_yes')],
@@ -439,17 +446,8 @@ async def recreate_test(update: Update, context: ContextTypes.DEFAULT_TYPE, conf
                 ])
                 await query.edit_message_text(tree_t(lang, 'recreate_warning', n=len(climbers)),
                                               reply_markup=keyboard)
-                return
+                return ConversationHandler.END
 
-        # Delete old test and its results
-        old_test = supabase.table('tests').select('id').eq('user_id', str(user_id)).execute()
-        if old_test.data:
-            test_id = old_test.data[0]['id']
-            # Delete test results first
-            supabase.table('test_results').delete().eq('test_id', test_id).execute()
-            # Delete test
-            supabase.table('tests').delete().eq('id', test_id).execute()
-        
         # Clear any existing test creation data
         context.user_data.pop('test_answers', None)
         context.user_data.pop('current_question', None)
@@ -460,6 +458,7 @@ async def recreate_test(update: Update, context: ContextTypes.DEFAULT_TYPE, conf
         # Initialize test creation
         context.user_data['test_answers'] = {}
         context.user_data['current_question'] = 0
+        context.user_data['replacing_test_id'] = old_test_id
         
         # Show intro message
         intro_text = get_text(lang, 'test_intro_creator')
@@ -470,15 +469,17 @@ async def recreate_test(update: Update, context: ContextTypes.DEFAULT_TYPE, conf
         
         # Show first question
         await show_test_question(update, context, lang)
+        return CREATING_TEST
         
     except Exception as e:
         logger.error(f"Error recreating test: {e}")
         await query.edit_message_text(get_text(lang, 'error'), parse_mode=ParseMode.HTML)
+        return ConversationHandler.END
 
 
 async def recreate_test_confirmed(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Owner confirmed taking down their New Year tree."""
-    await recreate_test(update, context, confirmed=True)
+    return await recreate_test(update, context, confirmed=True)
 
 
 async def show_test_question(update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str):
@@ -624,6 +625,17 @@ async def save_test(update: Update, context: ContextTypes.DEFAULT_TYPE, lang: st
         
         logger.info(f"Saving test {test_id} with answers: {answers_jsonb}")
         supabase.table('tests').insert(test_data).execute()
+
+        # Remaking a test: the new one is safe, so the old one can go now
+        old_test_id = context.user_data.pop('replacing_test_id', None)
+        if old_test_id:
+            try:
+                supabase.table('test_results').delete().eq('test_id', old_test_id).execute()
+                supabase.table('tests').delete().eq('id', old_test_id).eq('user_id', str(user_id)).execute()
+            except Exception as e:
+                logger.error(f"OLD_TEST_DELETE_FAILED: user {user_id} test {old_test_id}: {e}")
+
+        await invites.on_test_activity(context, update.effective_user)
         
         # Generate share link
         bot_username = context.bot.username
@@ -852,6 +864,13 @@ async def calculate_test_score(update: Update, context: ContextTypes.DEFAULT_TYP
             'created_at': datetime.now(timezone.utc).isoformat()
         }
         supabase.table('test_results').upsert(result_data).execute()
+
+        # Keep the answers for the test owner, and count the invite that brought this friend
+        try:
+            friend_answers.save_answers(supabase, test_id, user_id, user_answers)
+        except Exception as e:
+            logger.error(f"ANSWERS_SAVE_FAILED: user {user_id} test {test_id}: {e}")
+        await invites.on_test_activity(context, update.effective_user)
         
         # NEW: Create or update streak between test taker and test owner
         from friendship_streaks import get_or_create_streak, update_streak
@@ -1068,6 +1087,8 @@ async def my_tests(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 callback_data='back_to_menu'
             )]
         ]
+        if results.data:
+            keyboard.insert(0, [InlineKeyboardButton(friend_answers.tx(lang, 'btn'), callback_data='ans_list_0')])
         if nyt.is_season():
             keyboard.insert(0, [InlineKeyboardButton(tree_t(lang, 'btn_my_tree'), callback_data='nyt_my_tree')])
         reply_markup = InlineKeyboardMarkup(keyboard)
@@ -1171,6 +1192,18 @@ async def check_birthdays(context: ContextTypes.DEFAULT_TYPE):
     except Exception as e:
         logger.error(f"Error checking birthdays: {e}")
 
+async def midnight_job(context: ContextTypes.DEFAULT_TYPE):
+    """New Tashkent day: pay yesterday's marathon, open the letter boxes on New Year. Safe to repeat."""
+    try:
+        await invites.pay_marathon(context.bot, supabase)
+    except Exception as e:
+        logger.error(f"MARATHON_PAYOUT_FAILED: {e}")
+    try:
+        await letters.announce_open_boxes(context.bot, supabase)
+    except Exception as e:
+        logger.error(f"LETTERS_ANNOUNCE_FAILED: {e}")
+
+
 async def generate_wish_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handle wish generation request"""
     query = update.callback_query
@@ -1211,7 +1244,7 @@ async def premium_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Check if user is already premium
     try:
         result = supabase.table('friends_users').select('is_premium, premium_until').eq('telegram_id', str(user_id)).execute()
-        if result.data and result.data[0].get('is_premium'):
+        if result.data and premium_active(result.data[0]):
             from balance import PREMIUM_TRANSLATIONS
             premium_until = result.data[0].get('premium_until')
             if premium_until:
@@ -1283,6 +1316,14 @@ def main():
     application.add_handler(CommandHandler("leaderboard", leaderboard_command))
 
 
+    application.add_handler(CommandHandler("invite", invites.show_invite))
+    application.add_handler(CommandHandler("marathon", invites.show_marathon))
+    application.add_handler(CallbackQueryHandler(invites.show_invite, pattern='^invite$'))
+    application.add_handler(CallbackQueryHandler(invites.show_marathon, pattern='^marathon$'))
+    application.add_handler(CallbackQueryHandler(friend_answers.show_list, pattern=r'^ans_list_\d+$'))
+    application.add_handler(CallbackQueryHandler(friend_answers.show_answers, pattern=r'^ans_view_\d+_\d+$'))
+    letters.register(application)  # before the other conversations
+
     # Daily question conversation
     daily_q_conv = ConversationHandler(
         entry_points=[CallbackQueryHandler(handle_daily_question_answer_prompt, pattern='^daily_q_answer_')],
@@ -1326,7 +1367,12 @@ def main():
     
     # Test creation conversation handler
     test_conv = ConversationHandler(
-        entry_points=[CallbackQueryHandler(create_test_start, pattern='^create_test$')],
+        entry_points=[
+            CallbackQueryHandler(create_test_start, pattern='^create_test$'),
+            # Entry points too: otherwise nobody handles the answers after the old test is deleted
+            CallbackQueryHandler(recreate_test, pattern='^recreate_test$'),
+            CallbackQueryHandler(recreate_test_confirmed, pattern='^nyt_recreate_yes$'),
+        ],
         states={
             CREATING_TEST: [CallbackQueryHandler(test_answer, pattern='^test_answer_')]
         },
@@ -1354,8 +1400,6 @@ def main():
     # NEW: Share and Premium handlers
     application.add_handler(CallbackQueryHandler(share_main, pattern='^share_bot$'))
     application.add_handler(CallbackQueryHandler(subscribe_callback, pattern='^subscribe_'))
-    application.add_handler(CallbackQueryHandler(recreate_test, pattern='^recreate_test$'))
-    application.add_handler(CallbackQueryHandler(recreate_test_confirmed, pattern='^nyt_recreate_yes$'))
     # Streaks menu and actions
     application.add_handler(CallbackQueryHandler(show_streaks_menu, pattern='^streaks_menu$'))
     application.add_handler(CallbackQueryHandler(show_leaderboard, pattern='^streak_leaderboard$'))
@@ -1383,6 +1427,9 @@ def main():
     # Set up daily birthday check (runs at 9 AM UTC)
     job_queue = application.job_queue
     job_queue.run_daily(check_birthdays, time=datetime.strptime("09:00", "%H:%M").time())
+    # 00:05 in Tashkent (UTC+5, no daylight saving) = 19:05 UTC; also after a restart, to catch up
+    job_queue.run_daily(midnight_job, time=datetime.strptime("19:05", "%H:%M").time())
+    job_queue.run_once(midnight_job, when=15)
     
     # Start bot
     application.run_polling()

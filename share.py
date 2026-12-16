@@ -179,8 +179,8 @@ def get_user_language(user_id: int) -> str:
 async def get_invited_users_count(user_id: int) -> int:
     """Get count of users invited by this user"""
     try:
-        result = supabase.table('friends_users').select('id', count='exact').eq('invited_by', str(user_id)).execute()
-        return result.count if result.count else 0
+        from invites import invited_count
+        return invited_count(supabase, user_id)
     except Exception as e:
         logger.error(f"Error getting invited count: {e}")
         return 0

@@ -320,6 +320,22 @@ def get_period_name(plan_key: str, lang: str) -> str:
     return period_names.get(lang, period_names["en"]).get(plan_key, plan_key)
 
 
+def premium_active(row: dict) -> bool:
+    """Premium is on and not past premium_until (no end date = granted without a limit)."""
+    if not row.get('is_premium'):
+        return False
+    until = row.get('premium_until')
+    if not until:
+        return True
+    from new_year_tree import _parse_ts  # accepts every timestamp form Supabase returns
+    return _parse_ts(until) > datetime.now(timezone.utc)
+
+
+# Months in each plan, and back from months to the plan name
+PLAN_MONTHS = {"1_month": 1, "3_months": 3, "6_months": 6, "1_year": 12}
+MONTHS_PLAN = {months: plan for plan, months in PLAN_MONTHS.items()}
+
+
 async def premium_info_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Show premium subscription options"""
     query = update.callback_query
@@ -331,7 +347,7 @@ async def premium_info_handler(update: Update, context: ContextTypes.DEFAULT_TYP
     # Check if user is already premium
     try:
         result = supabase.table('friends_users').select('is_premium, premium_until').eq('telegram_id', str(user_id)).execute()
-        if result.data and result.data[0].get('is_premium'):
+        if result.data and premium_active(result.data[0]):
             premium_until = result.data[0].get('premium_until')
             if premium_until:
                 expiry_date = datetime.fromisoformat(premium_until.replace('Z', '+00:00')).strftime('%d.%m.%Y')
@@ -442,7 +458,7 @@ async def subscribe_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
         parse_mode=ParseMode.HTML
     )
     
-    plan_months = plan_key.split('_')[0]
+    plan_months = PLAN_MONTHS[plan_key]
     
     admin_notification = f"""
 🔔 <b>Yangi Premium so'rov!</b>
@@ -542,7 +558,7 @@ async def approve_premium_payment(update: Update, context: ContextTypes.DEFAULT_
             expiry_date = datetime.now(timezone.utc) + relativedelta(months=months)
             expiry_str = expiry_date.strftime('%d.%m.%Y')
             
-            period_name = get_period_name(f"{plan_key}_month" if plan_key == "1" else f"{plan_key}_months", user_lang)
+            period_name = get_period_name(MONTHS_PLAN[months], user_lang)
             
             # Update admin message
             updated_admin_msg = query.message.text + f"\n\n✅ <b>TASDIQLANDI</b> — {query.from_user.first_name} tomonidan"

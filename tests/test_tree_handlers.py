@@ -367,23 +367,24 @@ def test_recreate_in_season_asks_confirmation(main, monkeypatch):
     assert [b.callback_data for b in buttons(kw["reply_markup"])] == ["nyt_recreate_yes", "my_tests"]
 
 
-def test_recreate_confirmed_deletes(main, monkeypatch):
+def test_recreate_confirmed_starts_without_deleting(main, monkeypatch):
     monkeypatch.setattr(nyt, "is_season", lambda now=None: True)
     _no_sleep(monkeypatch, main)
     seed(fake_db(), climbs=[_climb(8, 9)],
          results=[{"test_id": TEST_ID, "user_id": "8", "score": 60, "created_at": "2026-12-01T10:00:00+00:00"}])
     upd = make_update(user_id=OWNER, data="nyt_recreate_yes")
-    run(main.recreate_test_confirmed(upd, make_context(FakeBot())))
-    assert fake_db().tables["tests"] == [] and fake_db().tables["test_results"] == []
+    ctx = make_context(FakeBot())
+    assert run(main.recreate_test_confirmed(upd, ctx)) == main.CREATING_TEST
+    assert ctx.user_data["replacing_test_id"] == TEST_ID
+    assert len(fake_db().tables["tests"]) == 1 and len(fake_db().tables["test_results"]) == 1
 
 
-def test_recreate_out_of_season_unchanged(main, monkeypatch):
+def test_recreate_out_of_season_needs_no_confirmation(main, monkeypatch):
     monkeypatch.setattr(nyt, "is_season", lambda now=None: False)
     _no_sleep(monkeypatch, main)
     seed(fake_db(), climbs=[_climb(8, 9)])
     upd = make_update(user_id=OWNER, data="recreate_test")
-    run(main.recreate_test(upd, make_context(FakeBot())))
-    assert fake_db().tables["tests"] == []
+    assert run(main.recreate_test(upd, make_context(FakeBot()))) == main.CREATING_TEST
 
 
 def test_recreate_in_season_without_climbers_needs_no_confirmation(main, monkeypatch):
@@ -391,8 +392,7 @@ def test_recreate_in_season_without_climbers_needs_no_confirmation(main, monkeyp
     _no_sleep(monkeypatch, main)
     seed(fake_db())
     upd = make_update(user_id=OWNER, data="recreate_test")
-    run(main.recreate_test(upd, make_context(FakeBot())))
-    assert fake_db().tables["tests"] == []
+    assert run(main.recreate_test(upd, make_context(FakeBot()))) == main.CREATING_TEST
 
 
 # ---------------------------------------------------------------- final review fixes

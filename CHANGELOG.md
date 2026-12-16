@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Added
+- Invite points, daily marathon, New Year letter box and friends' answers.
+  See `docs/changes/2026-12-16-invites-letters-answers.md`.
 - New Year tree season (Dec 4 – Jan 7, started early from Dec 15): shared tree picture per test, daily retake, "passed you"
   notifications, My tree button, recreate confirmation, New Year share and broadcast texts,
   New Year button names, broadcast sent as a localized promo picture.
@@ -9,5 +11,10 @@
 - pytest suite (`tests/`, `requirements-dev.txt`).
 
 ### Fixed
+- "Recreate test" saves the new test, and deletes the old one only after that.
+- The 1-year Premium plan now gives 12 months (it gave 1).
+- Premium ends at `premium_until`, and people whose Premium ended can buy it again.
+- Invite links now record who invited the new user.
+- `python-dateutil` added to `requirements.txt` (approving Premium needs it).
 - Owner "new result" alert escapes the friend's name, so names containing `<` or `&` no longer break the message.
 - `Pillow` added to `requirements.txt` (already used by certificates).
