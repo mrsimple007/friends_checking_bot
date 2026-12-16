@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from datetime import datetime, timezone
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
+import themes
 from bot_utils import db, esc, names_for, show_screen, user_lang
 
 logger = logging.getLogger(__name__)
@@ -56,22 +58,23 @@ def save_answers(client, test_id: str, user_id, answers: dict) -> None:
     }, on_conflict="test_id,user_id").execute()
 
 
-def _own_test(client, owner_id):
-    """The caller's own newest test: the only test whose answers they may read."""
-    rows = (client.table("tests").select("id, answers").eq("user_id", str(owner_id))
-            .order("created_at", desc=True).limit(1).execute().data)
+def _own_test(client, owner_id, test_hex=None):
+    """One of the caller's own tests (the newest by default). Never anybody else's."""
+    query = client.table("tests").select("*").eq("user_id", str(owner_id))
+    if test_hex:
+        query = query.eq("id", str(uuid.UUID(test_hex)))
+    rows = query.order("created_at", desc=True).limit(1).execute().data
     return rows[0] if rows else None
 
 
-def answers_text(owner_answers: dict, friend_answers: dict, name: str, lang: str) -> str:
-    from test_questions import get_questions
-
+def answers_text(owner_answers: dict, friend_answers: dict, name: str, lang: str,
+                 theme: str = themes.DEFAULT) -> str:
     def option(question, index):
         options = question["options"]
         return esc(options[index]) if isinstance(index, int) and 0 <= index < len(options) else "—"
 
     lines, ok = [], 0
-    for i, question in enumerate(get_questions(lang)[:TOTAL]):
+    for i, question in enumerate(themes.questions_for(theme, lang)[:TOTAL]):
         theirs, mine = friend_answers.get(str(i)), owner_answers.get(str(i))
         right = theirs is not None and theirs == mine
         ok += right
@@ -83,56 +86,58 @@ def answers_text(owner_answers: dict, friend_answers: dict, name: str, lang: str
 
 
 async def show_list(update, context):
-    """ans_list_<page>: friends whose answers are saved, newest first."""
+    """ans_list_<page>[_<test>]: friends whose answers are saved, newest first."""
     query = update.callback_query
     await query.answer()
     uid = update.effective_user.id
     lang = user_lang(uid)
-    page = int(query.data.rsplit("_", 1)[1])
+    page, *rest = query.data[len("ans_list_"):].split("_")
+    page, suffix = int(page), "".join("_" + r for r in rest)
     rows = []
     try:
         client = db()
-        test = _own_test(client, uid)
+        test = _own_test(client, uid, rest[0] if rest else None)
         takers = (client.table(TABLE).select("user_id").eq("test_id", test["id"])
                   .order("updated_at", desc=True).order("user_id").execute().data or []) if test else []
         page = min(page, max(0, (len(takers) - 1) // PER_PAGE))
         shown = [str(r["user_id"]) for r in takers[page * PER_PAGE:(page + 1) * PER_PAGE]]
         names = names_for(client, shown)
-        rows = [[InlineKeyboardButton(names[u], callback_data=f"ans_view_{u}_{page}")] for u in shown]
+        rows = [[InlineKeyboardButton(names[u], callback_data=f"ans_view_{u}_{page}{suffix}")] for u in shown]
         nav = []
         if page > 0:
-            nav.append(InlineKeyboardButton("◀️", callback_data=f"ans_list_{page - 1}"))
+            nav.append(InlineKeyboardButton("◀️", callback_data=f"ans_list_{page - 1}{suffix}"))
         if (page + 1) * PER_PAGE < len(takers):
-            nav.append(InlineKeyboardButton("▶️", callback_data=f"ans_list_{page + 1}"))
+            nav.append(InlineKeyboardButton("▶️", callback_data=f"ans_list_{page + 1}{suffix}"))
         if nav:
             rows.append(nav)
         text = tx(lang, "title" if takers else "none")
     except Exception as e:
         logger.error(f"ANSWERS_LIST_FAILED: user {uid}: {e}")
         text = tx(lang, "error")
-    rows.append([InlineKeyboardButton(tx(lang, "back"), callback_data="my_tests")])
+    rows.append([InlineKeyboardButton(tx(lang, "back"), callback_data=f"my_test{suffix}" if suffix else "my_tests")])
     await show_screen(update, context, text, InlineKeyboardMarkup(rows))
 
 
 async def show_answers(update, context):
-    """ans_view_<friend>_<page>"""
+    """ans_view_<friend>_<page>[_<test>]"""
     query = update.callback_query
     await query.answer()
     uid = update.effective_user.id
     lang = user_lang(uid)
-    friend, page = query.data[len("ans_view_"):].split("_")
+    friend, page, *rest = query.data[len("ans_view_"):].split("_")
+    suffix = "".join("_" + r for r in rest)
     try:
         client = db()
-        test = _own_test(client, uid)
+        test = _own_test(client, uid, rest[0] if rest else None)
         found = (client.table(TABLE).select("answers").eq("test_id", test["id"]).eq("user_id", friend)
                  .execute().data) if test else None
         if found:
             text = answers_text(test.get("answers") or {}, found[0]["answers"],
-                                names_for(client, [friend])[friend], lang)
+                                names_for(client, [friend])[friend], lang, themes.theme_of(test))
         else:
             text = tx(lang, "none")
     except Exception as e:
         logger.error(f"ANSWERS_VIEW_FAILED: user {uid}: {e}")
         text = tx(lang, "error")
     await show_screen(update, context, text, InlineKeyboardMarkup(
-        [[InlineKeyboardButton(tx(lang, "back"), callback_data=f"ans_list_{page}")]]))
+        [[InlineKeyboardButton(tx(lang, "back"), callback_data=f"ans_list_{page}{suffix}")]]))

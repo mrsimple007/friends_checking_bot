@@ -20,6 +20,7 @@ from balance import premium_info_handler, subscribe_callback, approve_premium_pa
 import urllib.parse
 import invites
 import letters
+import friend_trees
 from admin import *
 
 async def notify_admin_new_user(context: ContextTypes.DEFAULT_TYPE, user_id: int, username: str, first_name: str, last_name: str):
@@ -278,7 +279,8 @@ async def show_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE, lan
         growth_row.append(InlineKeyboardButton(invites.tx(lang, 'btn_marathon'), callback_data='marathon'))
     keyboard.insert(3, growth_row)
     if letters.nyt.is_season():
-        keyboard.insert(2, [InlineKeyboardButton(letters.tx(lang, 'btn_box'), callback_data='letter_box')])
+        keyboard.insert(2, [InlineKeyboardButton(friend_trees.tx(lang, 'btn'), callback_data='trees_0'),
+                            InlineKeyboardButton(letters.tx(lang, 'btn_box'), callback_data='letter_box')])
     reply_markup = InlineKeyboardMarkup(keyboard)
     
     menu_text = get_text(lang, 'main_menu')

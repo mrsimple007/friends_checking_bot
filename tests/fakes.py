@@ -30,8 +30,17 @@ def _daily_invite_counts(tables):
     return list(out.values())
 
 
-# Same results as the views in migrations/2026-12-16_invites_letters_answers.sql
-VIEWS = {"point_balances": _point_balances, "daily_invite_counts": _daily_invite_counts}
+def _gift_counts(tables):
+    out = {}
+    for g in tables.get("new_year_gifts", []):
+        key = (g["recipient_id"], g["season"], g["gift"])
+        out[key] = out.get(key, 0) + 1
+    return [{"recipient_id": r, "season": s, "gift": k, "n": n} for (r, s, k), n in out.items()]
+
+
+# Same results as the views in migrations/2026-12-16_*.sql
+VIEWS = {"point_balances": _point_balances, "daily_invite_counts": _daily_invite_counts,
+         "gift_counts": _gift_counts}
 
 
 class _Query:
@@ -144,3 +153,22 @@ class FakeSupabase:
 
     def table(self, name):
         return _Query(self, name)
+
+    def rpc(self, name, p):
+        """send_gift, like the function in migrations/2026-12-16_gifts_themes.sql"""
+        assert name == "send_gift"
+
+        def execute():
+            gifts = self.tables.setdefault("new_year_gifts", [])
+            events = self.tables.setdefault("point_events", [])
+            balance = sum(e["amount"] for e in events if e["user_id"] == p["p_sender"])
+            if any(g["id"] == p["p_id"] for g in gifts):
+                return SimpleNamespace(data=[{"result": "duplicate", "points_left": balance}])
+            if balance < p["p_price"]:
+                return SimpleNamespace(data=[{"result": "poor", "points_left": balance}])
+            gifts.append({"id": p["p_id"], "sender_id": p["p_sender"], "recipient_id": p["p_recipient"],
+                          "gift": p["p_gift"], "price": p["p_price"], "note": p["p_note"], "season": p["p_season"],
+                          "created_at": f"2026-12-16T10:00:{len(gifts):02d}+00:00"})
+            events.append({"user_id": p["p_sender"], "reason": "gift", "ref": p["p_id"], "amount": -p["p_price"]})
+            return SimpleNamespace(data=[{"result": "ok", "points_left": balance - p["p_price"]}])
+        return SimpleNamespace(execute=execute)

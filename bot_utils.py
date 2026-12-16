@@ -8,10 +8,36 @@ import urllib.parse
 
 from telegram.constants import ParseMode
 from telegram.error import BadRequest, Forbidden, RetryAfter
+from telegram.ext import ConversationHandler
 
 logger = logging.getLogger(__name__)
 
 SEND_DELAY = 0.04  # seconds between bulk messages: stays under Telegram's ~30 msg/s
+
+
+class TypingConversation(ConversationHandler):
+    """Takes typed text only while its own button was the last one this person pressed.
+
+    Without this, an abandoned letter would swallow the text meant for a gift note or a birthday.
+    """
+    _last = {}  # user id -> prefix of the conversation they are in
+
+    def __init__(self, *args, prefix: str, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._prefix = prefix
+
+    def check_update(self, update):
+        user = getattr(update, "effective_user", None)
+        query = getattr(update, "callback_query", None)
+        if user and query:
+            if (query.data or "").startswith(self._prefix):
+                self._last[user.id] = self._prefix
+            elif self._last.get(user.id) == self._prefix:
+                del self._last[user.id]
+        elif user and getattr(update, "message", None):
+            if not (update.message.text or "").startswith("/") and self._last.get(user.id) != self._prefix:
+                return None
+        return super().check_update(update)
 
 
 def db():

@@ -16,7 +16,7 @@ from telegram.ext import (CallbackQueryHandler, CommandHandler, ConversationHand
 
 import new_year_tree as nyt
 from bot_utils import (SEND_DELAY, db, esc, names_for, safe_send, share_url, show_screen, start_link,
-                       user_lang)
+                       TypingConversation, user_lang)
 
 logger = logging.getLogger(__name__)
 
@@ -382,7 +382,8 @@ def register(application) -> None:
     new = filters.UpdateType.MESSAGE  # not edits of old messages
     text = MessageHandler(new & filters.TEXT & ~filters.COMMAND, write_text)
     other = MessageHandler(new & ~filters.TEXT & ~filters.COMMAND, write_not_text)
-    application.add_handler(ConversationHandler(
+    application.add_handler(TypingConversation(
+        prefix="letter_",
         entry_points=[CallbackQueryHandler(write_start, pattern=r"^letter_write_\d+$")],
         states={
             WRITING: [text, other],

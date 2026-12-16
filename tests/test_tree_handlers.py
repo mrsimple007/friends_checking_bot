@@ -99,8 +99,8 @@ def test_in_season_friend_gets_photo_with_buttons(main, monkeypatch):
     assert friend[0].photo[:3] == b"\xff\xd8\xff"  # JPEG
     assert "60%" in friend[0].caption
     texts = btn_texts(friend[0].reply_markup)
-    assert texts == ["🔁 Climb again", "🎄 Create my tree", "📤 Share this tree"]
-    share = buttons(friend[0].reply_markup)[2]
+    assert texts == ["🔁 Climb again", "🎁 Send a gift", "🎄 Create my tree", "📤 Share this tree"]
+    share = buttons(friend[0].reply_markup)[3]
     assert f"start%3Ds_{TEST_ID}" in share.url or f"start=s_{TEST_ID}" in share.url
     owner = [p for p in bot.photos if p.chat_id == OWNER]
     assert len(owner) == 1 and "Bekzod" in owner[0].caption
@@ -292,7 +292,7 @@ def test_my_tests_shows_my_tree_button_in_season(main, monkeypatch):
         upd = make_update(user_id=OWNER, data="my_tests")
         run(main.my_tests(upd, _ctx(bot)))
         markup = upd.edited[1]["reply_markup"]
-        assert (any(b.callback_data == "nyt_my_tree" for b in buttons(markup))) is expected
+        assert (any((b.callback_data or "").startswith("nyt_my_tree") for b in buttons(markup))) is expected
 
 
 # ---------------------------------------------------------------- Task 8
@@ -374,7 +374,7 @@ def test_recreate_confirmed_starts_without_deleting(main, monkeypatch):
          results=[{"test_id": TEST_ID, "user_id": "8", "score": 60, "created_at": "2026-12-01T10:00:00+00:00"}])
     upd = make_update(user_id=OWNER, data="nyt_recreate_yes")
     ctx = make_context(FakeBot())
-    assert run(main.recreate_test_confirmed(upd, ctx)) == main.CREATING_TEST
+    assert run(main.recreate_test_confirmed(upd, ctx)) == main.CHOOSING_THEME
     assert ctx.user_data["replacing_test_id"] == TEST_ID
     assert len(fake_db().tables["tests"]) == 1 and len(fake_db().tables["test_results"]) == 1
 
@@ -384,7 +384,7 @@ def test_recreate_out_of_season_needs_no_confirmation(main, monkeypatch):
     _no_sleep(monkeypatch, main)
     seed(fake_db(), climbs=[_climb(8, 9)])
     upd = make_update(user_id=OWNER, data="recreate_test")
-    assert run(main.recreate_test(upd, make_context(FakeBot()))) == main.CREATING_TEST
+    assert run(main.recreate_test(upd, make_context(FakeBot()))) == main.CHOOSING_THEME
 
 
 def test_recreate_in_season_without_climbers_needs_no_confirmation(main, monkeypatch):
@@ -392,7 +392,7 @@ def test_recreate_in_season_without_climbers_needs_no_confirmation(main, monkeyp
     _no_sleep(monkeypatch, main)
     seed(fake_db())
     upd = make_update(user_id=OWNER, data="recreate_test")
-    assert run(main.recreate_test(upd, make_context(FakeBot()))) == main.CREATING_TEST
+    assert run(main.recreate_test(upd, make_context(FakeBot()))) == main.CHOOSING_THEME
 
 
 # ---------------------------------------------------------------- final review fixes
@@ -418,7 +418,9 @@ def test_create_my_tree_button_works_on_photo(main, monkeypatch):
     upd = _photo_update(bot)
     ctx = make_context(bot)
     state = run(main.create_test_start(upd, ctx))
-    assert state == main.CREATING_TEST
+    assert state == main.CHOOSING_THEME
+    upd.callback_query.data = "theme_friends"
+    assert run(main.theme_chosen(upd, ctx)) == main.CREATING_TEST
     assert ctx.user_data["current_question"] == 0
     assert len(bot.messages) >= 2  # intro + first question sent as new messages
 

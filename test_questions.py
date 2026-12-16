@@ -53,11 +53,11 @@ def get_questions(lang: str):
             },
             {
                 'text': "Do'stlar bilan nima qilishni yaxshi ko'raman?",
-                'options': ["🎉 Party", "🎬 Kino", "🍽️ Restoran", "🎲 O'yinlar", "🎤 Karaoke"]
+                'options': ["🎉 Party", "🎬 Kino", "🍽️ Restoran", "🎲 O'yinlar", "🎤 Karaoke", "☕ Qahvaxona"]
             },
             {
                 'text': "Qaysi vaqtda faolman?",
-                'options': ["🌅 Erta tongda", "☀️ Kunduzi", "🌆 Kechqurun", "🌙 Tunda"]
+                'options': ["🌅 Erta tongda", "☀️ Kunduzi", "🌆 Kechqurun", "🌙 Tunda", "🌤️ Doim"]
             },
             {
                 'text': "Sevimli filmlar janri?",
@@ -84,7 +84,7 @@ def get_questions(lang: str):
             },
             {
                 'text': "Где я люблю отдыхать?",
-                'options': ["🏖️ На пляже", "🏔️ В горах", "🏙️ В городе", "🏡 Дома", "🏕️ На природе"]
+                'options': ["🏖️ На пляже", "🏔️ В горах", "🏙️ В городе", "🏡 Дома", "🏕️ На природе", "🏝️ На тропических островах"]
             },
             {
                 'text': "Моя любимая еда?",
@@ -135,7 +135,7 @@ def get_questions(lang: str):
         'en': [
             {
                 'text': "What's my favorite color?",
-                'options': ["🔴 Red", "🔵 Blue", "🟢 Green", "🟡 Yellow", "🟣 Purple", "⚫ Black"]
+                'options': ["🔴 Red", "🔵 Blue", "🟢 Green", "🟡 Yellow", "🟣 Purple", "⚫ Black", "⚪️ White"]
             },
             {
                 'text': "What's my approximate height?",

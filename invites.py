@@ -34,7 +34,7 @@ TEXTS = {
         "invite": ("🎁 <b>Do'stlaringizni taklif qiling</b>\n\n"
                    "Botga yangi kelgan do'stingiz test yechsa yoki o'z testini yaratsa, sizga "
                    "<b>+{per} ball</b> beriladi.\n\n"
-                   "💎 Ballaringiz: <b>{points}</b>\n👥 Taklif qilgan do'stlaringiz: <b>{total}</b>\n\n"
+                   "Ballarga do'stlaringizga archa sovg'alari olasiz.\n\n💎 Ballaringiz: <b>{points}</b>\n👥 Taklif qilgan do'stlaringiz: <b>{total}</b>\n\n"
                    "🔗 Havolangiz:\n<code>{link}</code>\n\n"
                    "<i>Test va maktub havolalaringiz orqali kelgan yangi do'stlar ham hisoblanadi.</i>"),
         "share": "🎄 Menga qo'shiling! Do'stlik testini yarating va sizni kim yaxshi bilishini aniqlang.",
@@ -55,7 +55,7 @@ TEXTS = {
         "invite": ("🎁 <b>Приглашайте друзей</b>\n\n"
                    "Когда новый для бота друг пройдёт тест или создаст свой, вы получите "
                    "баллы: <b>+{per}</b>.\n\n"
-                   "💎 Ваши баллы: <b>{points}</b>\n👥 Приглашено друзей: <b>{total}</b>\n\n"
+                   "За баллы можно дарить друзьям подарки под ёлку.\n\n💎 Ваши баллы: <b>{points}</b>\n👥 Приглашено друзей: <b>{total}</b>\n\n"
                    "🔗 Ваша ссылка:\n<code>{link}</code>\n\n"
                    "<i>Новые друзья по ссылкам на ваш тест и письма тоже считаются.</i>"),
         "share": "🎄 Присоединяйся! Создай тест на дружбу и узнай, кто знает тебя лучше всех.",
@@ -76,7 +76,7 @@ TEXTS = {
         "invite": ("🎁 <b>Invite your friends</b>\n\n"
                    "When a friend who is new to the bot takes a test or creates one, you get "
                    "<b>+{per} point</b>.\n\n"
-                   "💎 Your points: <b>{points}</b>\n👥 Friends invited: <b>{total}</b>\n\n"
+                   "Spend points on gifts for your friends' trees.\n\n💎 Your points: <b>{points}</b>\n👥 Friends invited: <b>{total}</b>\n\n"
                    "🔗 Your link:\n<code>{link}</code>\n\n"
                    "<i>New friends who come through your test and letter links count too.</i>"),
         "share": "🎄 Join me! Create a friendship test and find out who knows you best.",
@@ -243,6 +243,9 @@ async def show_invite(update, context):
     rows = [[InlineKeyboardButton(tx(lang, "btn_share"), url=share_url(link, tx(lang, "share")))]]
     if marathon_open():
         rows.append([InlineKeyboardButton(tx(lang, "btn_marathon"), callback_data="marathon")])
+    if nyt.is_season():
+        import friend_trees  # lazy: friend_trees.py imports this module
+        rows.append([InlineKeyboardButton(friend_trees.tx(lang, "btn"), callback_data="trees_0")])
     rows.append([InlineKeyboardButton(tx(lang, "btn_back"), callback_data="back_to_menu")])
     try:
         text = tx(lang, "invite", per=POINTS_PER_INVITE, points=get_points(db(), uid),

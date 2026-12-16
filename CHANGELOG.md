@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Added
+- Themed tests (love, family, work), gifts bought with points, friends' trees.
+  See `docs/changes/2026-12-16-gifts-themes-trees.md`.
 - Invite points, daily marathon, New Year letter box and friends' answers.
   See `docs/changes/2026-12-16-invites-letters-answers.md`.
 - New Year tree season (Dec 4 – Jan 7, started early from Dec 15): shared tree picture per test, daily retake, "passed you"
@@ -11,6 +13,8 @@
 - pytest suite (`tests/`, `requirements-dev.txt`).
 
 ### Fixed
+- Four standard questions were missing their last option in one language.
+- Text typed after leaving an unfinished letter no longer ends up in the letter preview.
 - "Recreate test" saves the new test, and deletes the old one only after that.
 - The 1-year Premium plan now gives 12 months (it gave 1).
 - Premium ends at `premium_until`, and people whose Premium ended can buy it again.

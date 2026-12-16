@@ -364,7 +364,7 @@ def test_start_leaves_the_letter(main, monkeypatch):
 
 
 def test_invited_user_creates_a_test_end_to_end(main, monkeypatch):
-    wire = run_bot(main, monkeypatch, [(NEW, f"/start ref_{OWNER}"), (NEW, "cb:lang_en"), (NEW, "cb:create_test")]
+    wire = run_bot(main, monkeypatch, [(NEW, f"/start ref_{OWNER}"), (NEW, "cb:lang_en"), (NEW, "cb:create_test"), (NEW, "cb:theme_friends")]
                    + [(NEW, "cb:test_answer_0")] * 15)
     assert invites.get_points(fake_db(), OWNER) == 1
     assert any("joined through your link" in t for t in wire.said(OWNER))
@@ -402,7 +402,7 @@ def test_recreate_replaces_the_old_test(main, monkeypatch, season_end, taps):
     monkeypatch.setenv("NEW_YEAR_END", season_end)
     seed(fake_db(), results=[{"test_id": TEST_ID, "user_id": str(FRIEND), "score": 60,
                               "created_at": "2026-12-05T10:00:00+00:00"}])
-    run_bot(main, monkeypatch, [(OWNER, t) for t in taps] + [(OWNER, "cb:test_answer_0")] * 15)
+    run_bot(main, monkeypatch, [(OWNER, t) for t in taps + ["cb:theme_friends"]] + [(OWNER, "cb:test_answer_0")] * 15)
     tests = fake_db().tables["tests"]
     assert len(tests) == 1 and tests[0]["id"] != TEST_ID
     assert len(tests[0]["answers"]) == 15
@@ -413,7 +413,7 @@ def _remake(main, monkeypatch, after):
     monkeypatch.setenv("NEW_YEAR_END", "2020-01-01")
     seed(fake_db(), results=[{"test_id": TEST_ID, "user_id": str(FRIEND), "score": 60,
                               "created_at": "2026-12-05T10:00:00+00:00"}])
-    run_bot(main, monkeypatch, [(OWNER, "cb:recreate_test")] + [(OWNER, s) for s in after])
+    run_bot(main, monkeypatch, [(OWNER, "cb:recreate_test"), (OWNER, "cb:theme_friends")] + [(OWNER, s) for s in after])
     return [t["id"] for t in fake_db().tables["tests"]], len(fake_db().tables["test_results"])
 
 
@@ -431,7 +431,8 @@ def test_failed_save_keeps_the_old_test(main, monkeypatch):
 
 
 def test_new_test_after_an_abandoned_remake_deletes_nothing(main, monkeypatch):
-    ids, results = _remake(main, monkeypatch, ["cb:test_answer_0"] * 3 + ["cb:create_test"] + ["cb:test_answer_0"] * 15)
+    ids, results = _remake(main, monkeypatch, ["cb:test_answer_0"] * 3 + ["cb:create_test", "cb:theme_friends"]
+                           + ["cb:test_answer_0"] * 15)
     assert len(ids) == 2 and TEST_ID in ids and results == 1
 
 

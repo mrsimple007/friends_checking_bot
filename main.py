@@ -39,6 +39,7 @@ CHOOSING_LANGUAGE = 0
 ADDING_BIRTHDAY = 1
 CREATING_TEST = 2
 TAKING_TEST = 3
+CHOOSING_THEME = 4
 
 # Load translations
 from translations import TRANSLATIONS, get_friendship_level_message
@@ -47,6 +48,9 @@ import new_year_tree as nyt
 import friend_answers
 import invites
 import letters
+import friend_trees
+import gifts
+import themes
 from tree_translations import t as tree_t
 
 question0_img=os.environ.get("question0","")
@@ -370,7 +374,7 @@ async def create_test_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     if not is_premium and test_count >= FREE_TEST_LIMIT:
         # Still show existing test link so user can share it
-        existing_test = supabase.table('tests').select('id').eq('user_id', str(user_id)).order('created_at', desc=True).limit(1).execute()
+        existing_test = supabase.table('tests').select('*').eq('user_id', str(user_id)).order('created_at', desc=True).limit(1).execute()
 
         limit_text = get_text(lang, 'test_limit_reached')
 
@@ -387,7 +391,8 @@ async def create_test_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             share_text_full = f"{_intro}\n\n{existing_link}\n\n{_text}"
             share_text_encoded = urllib.parse.quote(share_text_full)
 
-            limit_text += f"\n\n🔗 <b>{get_text(lang, 'link')}:</b>\n<code>{existing_link}</code>"
+            limit_text += (f"\n\n🔗 <b>{get_text(lang, 'link')}</b> "
+                           f"({themes.label(themes.theme_of(existing_test.data[0]), lang)}):\n<code>{existing_link}</code>")
 
             keyboard.append([InlineKeyboardButton(
                 get_text(lang, 'share_test'),
@@ -411,16 +416,30 @@ async def create_test_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data['test_answers'] = {}
     context.user_data['current_question'] = 0
     
-    # Show intro message
-    intro_text = get_text(lang, 'test_intro_creator')
-    await _edit_or_send(query, context, update.effective_chat.id, intro_text, parse_mode=ParseMode.HTML)
-    
-    # Wait a bit, then show first question
+    return await _ask_theme(update, context, lang)
+
+
+async def _ask_theme(update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str):
+    """First step of making a test: who is it for?"""
+    context.user_data.pop('creating_theme', None)
+    await _edit_or_send(update.callback_query, context, update.effective_chat.id, themes.PICK.get(lang, themes.PICK['en']),
+                        reply_markup=themes.picker(lang, get_text(lang, 'back')), parse_mode=ParseMode.HTML)
+    return CHOOSING_THEME
+
+
+async def theme_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """theme_<name>: show the intro and the first question"""
+    query = update.callback_query
+    await query.answer()
+    lang = get_user_language(update.effective_user.id)
+    context.user_data['creating_theme'] = query.data[len('theme_'):]
+    context.user_data['test_answers'] = {}
+    context.user_data['current_question'] = 0
+
+    await _edit_or_send(query, context, update.effective_chat.id, get_text(lang, 'test_intro_creator'),
+                        parse_mode=ParseMode.HTML)
     await asyncio.sleep(1)
-    
-    # Show first question
     await show_test_question(update, context, lang)
-    
     return CREATING_TEST
 
 async def recreate_test(update: Update, context: ContextTypes.DEFAULT_TYPE, confirmed: bool = False):
@@ -460,16 +479,7 @@ async def recreate_test(update: Update, context: ContextTypes.DEFAULT_TYPE, conf
         context.user_data['current_question'] = 0
         context.user_data['replacing_test_id'] = old_test_id
         
-        # Show intro message
-        intro_text = get_text(lang, 'test_intro_creator')
-        await query.edit_message_text(intro_text, parse_mode=ParseMode.HTML)
-        
-        # Wait a bit, then show first question
-        await asyncio.sleep(1)
-        
-        # Show first question
-        await show_test_question(update, context, lang)
-        return CREATING_TEST
+        return await _ask_theme(update, context, lang)
         
     except Exception as e:
         logger.error(f"Error recreating test: {e}")
@@ -484,9 +494,8 @@ async def recreate_test_confirmed(update: Update, context: ContextTypes.DEFAULT_
 
 async def show_test_question(update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str):
     """Show test question"""
-    from test_questions import get_questions
-    
-    questions = get_questions(lang)
+    theme = context.user_data.get('creating_theme', themes.DEFAULT)
+    questions = themes.questions_for(theme, lang)
     question_index = context.user_data['current_question']
     
     # Safety check - should never exceed 14 (0-14 = 15 questions)
@@ -502,7 +511,7 @@ async def show_test_question(update: Update, context: ContextTypes.DEFAULT_TYPE,
         question0_img, question1_img, question2_img, question3_img, question4_img,
         question5_img, question6_img, question7_img, question8_img, question9_img,
         question10_img, question11_img, question12_img, question13_img, question14_img
-    ]
+    ] if theme == themes.DEFAULT else []  # the pictures belong to the standard questions
     
     # Create keyboard with options - 2 buttons per row
     keyboard = []
@@ -623,6 +632,10 @@ async def save_test(update: Update, context: ContextTypes.DEFAULT_TYPE, lang: st
             'created_at': datetime.now(timezone.utc).isoformat()
         }
         
+        theme = context.user_data.pop('creating_theme', themes.DEFAULT)
+        if theme != themes.DEFAULT:
+            test_data['theme'] = theme  # left out otherwise, so standard tests work without the new column
+
         logger.info(f"Saving test {test_id} with answers: {answers_jsonb}")
         supabase.table('tests').insert(test_data).execute()
 
@@ -683,11 +696,21 @@ async def save_test(update: Update, context: ContextTypes.DEFAULT_TYPE, lang: st
             parse_mode=ParseMode.HTML
         )
 
+def _taking_theme(context) -> str:
+    """Theme of the test being taken; looked up once per test."""
+    test_id = context.user_data.get('taking_test_id')
+    cached = context.user_data.get('taking_theme')
+    if not cached or cached[0] != test_id:
+        row = supabase.table('tests').select('*').eq('id', test_id).execute().data
+        cached = (test_id, themes.theme_of(row[0] if row else None))
+        context.user_data['taking_theme'] = cached
+    return cached[1]
+
+
 async def show_taking_test_question(update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str):
     """Show question for test taker"""
-    from test_questions import get_questions
-    
-    questions = get_questions(lang)
+    theme = _taking_theme(context)
+    questions = themes.questions_for(theme, lang)
     question_index = context.user_data['taking_test_question']
     
     # FIXED: Strict check for 15 questions (0-14)
@@ -703,7 +726,7 @@ async def show_taking_test_question(update: Update, context: ContextTypes.DEFAUL
         question0_img, question1_img, question2_img, question3_img, question4_img,
         question5_img, question6_img, question7_img, question8_img, question9_img,
         question10_img, question11_img, question12_img, question13_img, question14_img
-    ]
+    ] if theme == themes.DEFAULT else []  # the pictures belong to the standard questions
     
     # Create keyboard with options - 2 buttons per row
     keyboard = []
@@ -995,8 +1018,8 @@ async def my_tests(update: Update, context: ContextTypes.DEFAULT_TYPE):
         query = None
     
     try:
-        # Get user's tests (limit to 1)
-        tests_result = supabase.table('tests').select('*').eq('user_id', str(user_id)).order('created_at', desc=True).limit(1).execute()
+        # Newest first; my_test_<id> opens another one of the user's own tests
+        tests_result = supabase.table('tests').select('*').eq('user_id', str(user_id)).order('created_at', desc=True).limit(10).execute()
         
         if not tests_result.data:
             keyboard = [
@@ -1016,7 +1039,9 @@ async def my_tests(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await update.message.reply_text(no_tests_text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
             return
         
-        test = tests_result.data[0]
+        wanted = query.data[len('my_test_'):] if query and (query.data or '').startswith('my_test_') else None
+        test = next((x for x in tests_result.data if uuid.UUID(str(x['id'])).hex == wanted), tests_result.data[0])
+        test_hex = uuid.UUID(str(test['id'])).hex
         bot_username = context.bot.username
         share_link = f"https://t.me/{bot_username}?start=s_{test['id']}"
         
@@ -1041,6 +1066,7 @@ async def my_tests(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # Build test info
         total_participants = len(results.data)
         text += f"📝 <b>{get_text(lang, 'your_test')}</b> ({date_str})\n"
+        text += f"{themes.label(themes.theme_of(test), lang)}\n"
         text += f"🔗 <b>{get_text(lang, 'link')}:</b> <code>{share_link}</code>\n"
         text += f"👥 <b>{get_text(lang, 'participants')}:</b> {total_participants}\n\n"
 
@@ -1088,9 +1114,15 @@ async def my_tests(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )]
         ]
         if results.data:
-            keyboard.insert(0, [InlineKeyboardButton(friend_answers.tx(lang, 'btn'), callback_data='ans_list_0')])
+            keyboard.insert(0, [InlineKeyboardButton(friend_answers.tx(lang, 'btn'), callback_data=f'ans_list_0_{test_hex}')])
         if nyt.is_season():
-            keyboard.insert(0, [InlineKeyboardButton(tree_t(lang, 'btn_my_tree'), callback_data='nyt_my_tree')])
+            keyboard.insert(0, [InlineKeyboardButton(tree_t(lang, 'btn_my_tree'), callback_data=f'nyt_my_tree_{test_hex}')])
+        for other in tests_result.data:
+            if other is not test:
+                made = datetime.fromisoformat(other['created_at'].replace('Z', '+00:00')).strftime('%d.%m')
+                keyboard.insert(-1, [InlineKeyboardButton(
+                    f"{themes.label(themes.theme_of(other), lang)} · {made}",
+                    callback_data=f"my_test_{uuid.UUID(str(other['id'])).hex}")])
         reply_markup = InlineKeyboardMarkup(keyboard)
         
         if query:
@@ -1320,9 +1352,12 @@ def main():
     application.add_handler(CommandHandler("marathon", invites.show_marathon))
     application.add_handler(CallbackQueryHandler(invites.show_invite, pattern='^invite$'))
     application.add_handler(CallbackQueryHandler(invites.show_marathon, pattern='^marathon$'))
-    application.add_handler(CallbackQueryHandler(friend_answers.show_list, pattern=r'^ans_list_\d+$'))
-    application.add_handler(CallbackQueryHandler(friend_answers.show_answers, pattern=r'^ans_view_\d+_\d+$'))
+    application.add_handler(CallbackQueryHandler(friend_answers.show_list, pattern=r'^ans_list_\d+(_[0-9a-f]{32})?$'))
+    application.add_handler(CallbackQueryHandler(friend_answers.show_answers, pattern=r'^ans_view_\d+_\d+(_[0-9a-f]{32})?$'))
     letters.register(application)  # before the other conversations
+    gifts.register(application)
+    application.add_handler(CommandHandler("friends", friend_trees.show))
+    application.add_handler(CallbackQueryHandler(friend_trees.show, pattern=r'^trees_\d+$'))
 
     # Daily question conversation
     daily_q_conv = ConversationHandler(
@@ -1374,6 +1409,7 @@ def main():
             CallbackQueryHandler(recreate_test_confirmed, pattern='^nyt_recreate_yes$'),
         ],
         states={
+            CHOOSING_THEME: [CallbackQueryHandler(theme_chosen, pattern=f"^theme_({'|'.join(themes.LABELS)})$")],
             CREATING_TEST: [CallbackQueryHandler(test_answer, pattern='^test_answer_')]
         },
         fallbacks=[CommandHandler('cancel', cancel), CommandHandler('start', start)],
@@ -1385,7 +1421,7 @@ def main():
     # Callback query handlers
     application.add_handler(CallbackQueryHandler(language_selected, pattern='^lang_'))
     application.add_handler(CallbackQueryHandler(my_birthdays, pattern='^my_birthdays$'))
-    application.add_handler(CallbackQueryHandler(my_tests, pattern='^my_tests$'))
+    application.add_handler(CallbackQueryHandler(my_tests, pattern=r'^(my_tests|my_test_[0-9a-f]{32})$'))
     application.add_handler(CallbackQueryHandler(settings, pattern='^settings$'))
     application.add_handler(CallbackQueryHandler(premium_info_handler, pattern='^premium$'))
     application.add_handler(CallbackQueryHandler(back_to_menu, pattern='^back_to_menu$'))
@@ -1394,7 +1430,7 @@ def main():
     application.add_handler(CallbackQueryHandler(taking_test_answer, pattern='^taking_answer_'))
     application.add_handler(CallbackQueryHandler(nyt.handle_tree_retake, pattern='^nyt_retake_'))
     application.add_handler(CallbackQueryHandler(nyt.handle_open_tree, pattern='^nyt_open_'))
-    application.add_handler(CallbackQueryHandler(nyt.handle_my_tree, pattern='^nyt_my_tree$'))
+    application.add_handler(CallbackQueryHandler(nyt.handle_my_tree, pattern=r'^nyt_my_tree(_[0-9a-f]{32})?$'))
     application.add_handler(CallbackQueryHandler(approve_premium_payment, pattern='^approve_premium_'))
     application.add_handler(CallbackQueryHandler(decline_premium_payment, pattern='^decline_premium_'))
     # NEW: Share and Premium handlers

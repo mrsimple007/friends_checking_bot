@@ -531,14 +531,24 @@ def test_link(bot_username: str, test_id: str) -> str:
     return f"https://t.me/{bot_username}?start=s_{test_id}"
 
 
+def with_gifts(client, owner_id, title: str, lang: str) -> str:
+    """Caption title plus the gifts under this owner's tree, if there are any."""
+    from gifts import tree_line  # lazy: gifts.py imports this module
+    line = tree_line(client, owner_id, lang) if owner_id else ""
+    return f"{title}\n{line}" if line else title
+
+
 def friend_keyboard(lang: str, test_id: str, can_retake: bool, bot_username: str,
-                    owner_name: str) -> InlineKeyboardMarkup:
+                    owner_name: str, owner_id: Optional[str] = None) -> InlineKeyboardMarkup:
     share_text = t(lang, "share_tree_text", name=owner_name)
     share_url = ("https://t.me/share/url?url=" + urllib.parse.quote(test_link(bot_username, test_id), safe="")
                  + "&text=" + urllib.parse.quote(share_text, safe=""))
     rows = []
     if can_retake:
         rows.append([InlineKeyboardButton(t(lang, "btn_climb_again"), callback_data=f"nyt_retake_{test_id}")])
+    if owner_id:
+        from gifts import tx as gift_tx
+        rows.append([InlineKeyboardButton(gift_tx(lang, "btn_gift"), callback_data=f"gift_to_{owner_id}")])
     rows.append([InlineKeyboardButton(t(lang, "btn_create_tree"), callback_data="create_test")])
     rows.append([InlineKeyboardButton(t(lang, "btn_share_tree"), url=share_url)])
     return InlineKeyboardMarkup(rows)
@@ -555,13 +565,13 @@ async def send_friend_tree(bot, client, chat_id: int, test_id: str, viewer_id: s
     owner_name = get_user_display_name(client, owner_id) if owner_id else FALLBACK_NAME
     climbers = get_tree_climbers(client, test_id)
     can = can_retake_today(client, test_id, str(viewer_id))
-    title = t(lang, "tree_caption_title", name=html.escape(owner_name))
+    title = with_gifts(client, owner_id, t(lang, "tree_caption_title", name=html.escape(owner_name)), lang)
     text = f"{title}\n\n{caption}" if caption else title
     if not can:
         text += f"\n\n{t(lang, 'next_climb_tomorrow')}"
     image = await _render(owner_name, climbers, lang, viewer_id=str(viewer_id))
     await bot.send_photo(chat_id=chat_id, photo=image, caption=fit_caption(text),
-                         reply_markup=friend_keyboard(lang, test_id, can, bot.username, owner_name),
+                         reply_markup=friend_keyboard(lang, test_id, can, bot.username, owner_name, owner_id),
                          parse_mode=ParseMode.HTML)
 
 
@@ -643,20 +653,23 @@ async def handle_open_tree(update, context):
 
 
 async def handle_my_tree(update, context):
-    """'My tree' (nyt_my_tree): the caller's own tree, never someone else's."""
+    """'My tree' (nyt_my_tree[_<test>]): one of the caller's own trees, never someone else's."""
     query = update.callback_query
     user_id = str(update.effective_user.id)
     lang = _lang(user_id)
     client = _client()
-    res = (client.table("tests").select("id").eq("user_id", user_id)
-           .order("created_at", desc=True).limit(1).execute())
+    mine = client.table("tests").select("id").eq("user_id", user_id)
+    wanted = _valid_test_id((query.data or "")[len("nyt_my_tree_"):])
+    if wanted:
+        mine = mine.eq("id", wanted)
+    res = mine.order("created_at", desc=True).limit(1).execute()
     if not res.data or not is_season():
         await query.answer(t(lang, "retake_not_allowed"), show_alert=True)
         return
     await query.answer()
     test_id = str(res.data[0]["id"])
     owner_name = get_user_display_name(client, user_id)
-    caption = t(lang, "tree_caption_title", name=html.escape(owner_name))
+    caption = with_gifts(client, user_id, t(lang, "tree_caption_title", name=html.escape(owner_name)), lang)
     await send_owner_tree(context.bot, client, int(user_id), test_id, None, caption, lang)
 
 
